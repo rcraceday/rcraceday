@@ -1059,6 +1059,11 @@ html.body-drawer-open body {
   color: var(--club-colour);
 }
 
+.page-title-content {
+  flex: 1;
+  min-width: 0;
+}
+
 .page-title-content h1 {
   margin: 0;
 
@@ -1072,6 +1077,7 @@ html.body-drawer-open body {
 .page-title-actions {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   margin-left: auto;
 }
 /* ===========================

@@ -141,8 +141,8 @@ export default function DriverSettingsCard({ club }) {
       {status && <div style={bannerStyle("success")}>{status}</div>}
 
       <CMSCard titleKey="admin.driverSettings.householdTitle">
-        <div style={cmsLayout.stack}>
-          <p style={{ fontSize: 13, color: "#6B7280", margin: 0 }}>
+        <div style={cmsLayout.stackDense}>
+          <p style={cmsLayout.hint}>
             {t("admin.driverSettings.membershipLinkPrefix")}{" "}
             <Link
               to={`/${club?.slug}/app/admin/settings/membership`}
@@ -157,7 +157,7 @@ export default function DriverSettingsCard({ club }) {
             onChange={(value) => patch("household", "non_driver_members", value)}
             options={nonDriverOptions}
           />
-          <div style={{ display: "grid", gap: 12 }}>
+          <div style={cmsLayout.toggleGroup}>
             <CMSToggle
               label={t("admin.driverSettings.allowMemberDelete")}
               checked={form.household.allow_member_delete_drivers !== false}
@@ -184,7 +184,8 @@ export default function DriverSettingsCard({ club }) {
       </CMSCard>
 
       <CMSCard titleKey="admin.driverSettings.namingTitle">
-        <div style={cmsLayout.stack}>
+        <div style={cmsLayout.stackDense}>
+          <div style={cmsLayout.toggleGroup}>
           <CMSToggle
             label={t("admin.driverSettings.uniqueNames")}
             checked={form.naming.unique_name_per_club !== false}
@@ -195,12 +196,14 @@ export default function DriverSettingsCard({ club }) {
             checked={form.naming.warn_on_name_change !== false}
             onChange={(checked) => patch("naming", "warn_on_name_change", checked)}
           />
+          </div>
           <CMSTextarea
             label={t("admin.driverSettings.nameChangeBody")}
             value={form.naming.name_change_notice_body || ""}
             onChange={(value) => patch("naming", "name_change_notice_body", value)}
             placeholder={t("admin.driverSettings.nameChangeBodyPlaceholder")}
           />
+          <div style={cmsLayout.toggleGroup}>
           <CMSToggle
             label={t("admin.driverSettings.allowNicknameDirectory")}
             checked={form.naming.allow_nickname_in_directory !== false}
@@ -213,11 +216,13 @@ export default function DriverSettingsCard({ club }) {
               patch("naming", "lock_name_after_first_nomination", checked)
             }
           />
+          </div>
         </div>
       </CMSCard>
 
       <CMSCard titleKey="admin.driverSettings.numbersTitle">
-        <div style={cmsLayout.stack}>
+        <div style={cmsLayout.stackDense}>
+          <div style={cmsLayout.toggleGroup}>
           <CMSToggle
             label={t("admin.driverSettings.membersChooseNumbers")}
             checked={form.numbers.members_can_choose !== false}
@@ -240,6 +245,7 @@ export default function DriverSettingsCard({ club }) {
             checked={form.numbers.auto_reconcile_on_create !== false}
             onChange={(checked) => patch("numbers", "auto_reconcile_on_create", checked)}
           />
+          </div>
           <CMSInput
             label={t("admin.driverSettings.lapsedReleaseMonths")}
             value={String(form.numbers.lapsed_release_months ?? 12)}
@@ -266,11 +272,11 @@ export default function DriverSettingsCard({ club }) {
       <DriverNumberPoolCard club={club} />
 
       <CMSCard titleKey="admin.driverSettings.profileTitle">
-        <div style={cmsLayout.stack}>
-          <p style={{ fontSize: 13, fontWeight: 600, margin: 0 }}>
+        <div style={cmsLayout.stackDense}>
+          <p style={{ ...cmsLayout.subheading, margin: 0 }}>
             {t("admin.driverSettings.enabledSections")}
           </p>
-          <div style={{ display: "grid", gap: 8 }}>
+          <div style={cmsLayout.toggleGroup}>
             {SECTION_KEYS.map((key) => (
               <CMSToggle
                 key={key}
@@ -280,10 +286,10 @@ export default function DriverSettingsCard({ club }) {
               />
             ))}
           </div>
-          <p style={{ fontSize: 13, fontWeight: 600, margin: "8px 0 0" }}>
+          <p style={cmsLayout.subheading}>
             {t("admin.driverSettings.requiredBeforeNominate")}
           </p>
-          <div style={{ display: "grid", gap: 8 }}>
+          <div style={cmsLayout.toggleGroup}>
             {NOMINATE_REQUIRED_FIELD_KEYS.map((key) => (
               <CMSToggle
                 key={key}
@@ -310,7 +316,7 @@ export default function DriverSettingsCard({ club }) {
       </CMSCard>
 
       <CMSCard titleKey="admin.driverSettings.directoryTitle">
-        <div style={cmsLayout.stack}>
+        <div style={cmsLayout.stackDense}>
           <CMSToggle
             label={t("admin.driverSettings.directoryEnabled")}
             checked={form.directory.enabled !== false}
@@ -331,7 +337,7 @@ export default function DriverSettingsCard({ club }) {
       </CMSCard>
 
       <CMSCard titleKey="admin.driverSettings.juniorsTitle">
-        <div style={cmsLayout.stack}>
+        <div style={cmsLayout.stackDense}>
           <CMSSelect
             label={t("admin.driverSettings.juniorMode")}
             value={form.juniors.mode || "manual_checkbox"}
@@ -345,7 +351,7 @@ export default function DriverSettingsCard({ club }) {
               patch("juniors", "display_tag", value === "" ? null : String(value))
             }
           />
-          <p style={{ margin: 0, fontSize: 13, color: "#6b7280" }}>
+          <p style={cmsLayout.hint}>
             {t("admin.driverSettings.juniorDisplayTagHint")}
           </p>
           {form.juniors.mode === "auto_by_birth_year" && (
@@ -366,8 +372,8 @@ export default function DriverSettingsCard({ club }) {
       </CMSCard>
 
       <CMSCard titleKey="admin.driverSettings.cancellationTitle">
-        <div style={cmsLayout.stack}>
-          <p style={{ fontSize: 13, color: "#6B7280", margin: 0 }}>
+        <div style={cmsLayout.stackDense}>
+          <p style={cmsLayout.hint}>
             {t("admin.driverSettings.cancellationHint")}
           </p>
           <CMSToggle
@@ -410,8 +416,8 @@ export default function DriverSettingsCard({ club }) {
       </CMSCard>
 
       <CMSCard titleKey="admin.driverSettings.nominationTitle">
-        <div style={cmsLayout.stack}>
-          <p style={{ fontSize: 13, color: "#6B7280", margin: 0 }}>
+        <div style={cmsLayout.stackDense}>
+          <p style={cmsLayout.hint}>
             {t("admin.driverSettings.nominationHint")}
           </p>
           <CMSToggle
@@ -428,7 +434,7 @@ export default function DriverSettingsCard({ club }) {
       </CMSCard>
 
       <CMSCard titleKey="admin.driverSettings.livetimeTitle">
-        <div style={cmsLayout.stack}>
+        <div style={cmsLayout.stackDense}>
           <CMSInput
             label={t("admin.driverSettings.livetimeClubName")}
             value={form.livetime.club_name_override || ""}
@@ -443,8 +449,8 @@ export default function DriverSettingsCard({ club }) {
       </CMSCard>
 
       <CMSCard titleKey="admin.driverSettings.accessTitle">
-        <div style={cmsLayout.stack}>
-          <p style={{ fontSize: 13, color: "#6B7280", margin: 0 }}>
+        <div style={cmsLayout.stackDense}>
+          <p style={cmsLayout.hint}>
             {t("admin.driverSettings.accessHint")}
           </p>
           {membershipTypes.length === 0 ? (
@@ -464,9 +470,11 @@ export default function DriverSettingsCard({ club }) {
         </div>
       </CMSCard>
 
-      <CMSButton onClick={handleSave} disabled={saving}>
-        {saving ? t("common.saving") : t("admin.driverSettings.save")}
-      </CMSButton>
+      <div style={{ paddingTop: 8 }}>
+        <CMSButton onClick={handleSave} disabled={saving}>
+          {saving ? t("common.saving") : t("admin.driverSettings.save")}
+        </CMSButton>
+      </div>
     </div>
   );
 }

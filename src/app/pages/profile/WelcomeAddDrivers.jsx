@@ -49,13 +49,13 @@ export default function WelcomeAddDrivers() {
 
   const afterWelcomePath = () => safeWelcomeReturnTo || clubAppHome;
 
-  const navigateAfterDriverAdd = (wasFirstDriverAtClub) => {
-    if (wasFirstDriverAtClub) {
-      navigate(safeWelcomeReturnTo || clubAppHome, { replace: true });
+  function handleWelcomeContinue() {
+    if (hasDriversAtOtherClubs) {
+      navigate(clubDriverSetupPath(clubSlug, safeWelcomeReturnTo), { replace: true });
       return;
     }
-    navigate(clubDriverSetupPath(clubSlug, safeWelcomeReturnTo), { replace: true });
-  };
+    navigate(afterWelcomePath(), { replace: true });
+  }
 
   const { membership, loadingMembership } = useMembership();
   const { user, profile, loadingProfile } = useProfile();
@@ -86,6 +86,7 @@ export default function WelcomeAddDrivers() {
   const [showPrefillNote, setShowPrefillNote] = useState(false);
   const [hasDriversAtOtherClubs, setHasDriversAtOtherClubs] = useState(false);
   const [manualAddOpen, setManualAddOpen] = useState(false);
+  const [driverAddSuccess, setDriverAddSuccess] = useState(false);
 
   const membershipType = membership?.membership_type;
   const membershipId = membership?.id;
@@ -278,8 +279,6 @@ export default function WelcomeAddDrivers() {
     setSaving(true);
     setError("");
 
-    const wasFirstDriverAtClub = driverList.length === 0;
-
     try {
       for (const id of selectedRosterIds) {
         const person = rosterPeople.find((p) => p.id === id);
@@ -301,7 +300,7 @@ export default function WelcomeAddDrivers() {
 
       await refreshDrivers();
       await reloadMembers();
-      navigateAfterDriverAdd(wasFirstDriverAtClub);
+      showSuccessAfterAdd();
     } catch (err) {
       console.error("[WelcomeAddDrivers] handleAddSelectedFromRoster", err);
       setError(t("drivers.welcomeGenericError"));
@@ -322,8 +321,6 @@ export default function WelcomeAddDrivers() {
   const handleAddPerson = async () => {
     setSaving(true);
     setError("");
-
-    const wasFirstDriverAtClub = driverList.length === 0;
 
     try {
       if (!user) {
@@ -352,9 +349,8 @@ export default function WelcomeAddDrivers() {
       }
 
       await refreshDrivers();
-      reloadMembers();
-
-      navigateAfterDriverAdd(wasFirstDriverAtClub);
+      await reloadMembers();
+      showSuccessAfterAdd();
     } catch (err) {
       console.error("[WelcomeAddDrivers] handleAddPerson error", err);
       setError(t("drivers.welcomeGenericError"));
@@ -382,8 +378,24 @@ export default function WelcomeAddDrivers() {
     setIsJunior(false);
     setShowPrefillNote(false);
     manualPrefillRef.current = false;
+    setDriverAddSuccess(false);
     setManualAddOpen(true);
   }
+
+  function showSuccessAfterAdd() {
+    setDriverAddSuccess(true);
+    setManualAddOpen(false);
+    setFirstName("");
+    setLastName("");
+    setIsJunior(false);
+    setShowPrefillNote(false);
+    manualPrefillRef.current = false;
+  }
+
+  const showLiveTimeNotice =
+    showManualForm && (!hasClubDriver || manualAddOpen);
+  const showIntroCopy = !hasClubDriver && !driverAddSuccess;
+  const showSuccessPanel = hasClubDriver && !manualAddOpen;
 
   return (
     <div className="min-h-screen w-full bg-background text-text-base">
@@ -395,22 +407,16 @@ export default function WelcomeAddDrivers() {
 
       <main className="app-page-main space-y-12 flex flex-col !pt-8 !pb-16">
         <Card className="p-6 space-y-6">
-          <div className="space-y-3">
-            <h2 className="text-lg font-semibold m-0">{t("drivers.welcomeSectionIntro")}</h2>
-            <p className="text-sm text-gray-700 m-0">{t("drivers.welcomeIntroPara1")}</p>
-            <p className="text-sm text-gray-700 m-0">{t("drivers.welcomeIntroPara2")}</p>
-            <p className="text-sm text-gray-700 m-0">
-              {t("drivers.welcomeIntroPara3", { club: club?.name || "" })}
-            </p>
-            <div
-              className="rounded-lg p-4 space-y-2 border border-amber-300 bg-amber-50 text-gray-900"
-              role="note"
-            >
-              <h3 className="text-sm font-bold text-red-700 m-0">{t("drivers.welcomeLiveTimeTitle")}</h3>
-              <p className="text-sm m-0">{t("drivers.welcomeLiveTimeExact")}</p>
-              <p className="text-sm m-0">{t("drivers.welcomeLiveTimeVariation")}</p>
+          {showIntroCopy ? (
+            <div className="space-y-3">
+              <h2 className="text-lg font-semibold m-0">{t("drivers.welcomeSectionIntro")}</h2>
+              <p className="text-sm text-gray-700 m-0">{t("drivers.welcomeIntroPara1")}</p>
+              <p className="text-sm text-gray-700 m-0">{t("drivers.welcomeIntroPara2")}</p>
+              <p className="text-sm text-gray-700 m-0">
+                {t("drivers.welcomeIntroPara3", { club: club?.name || "" })}
+              </p>
             </div>
-          </div>
+          ) : null}
 
           {showRosterFromAccount ? (
             <div className="space-y-4 pt-2 border-t border-gray-200">
@@ -453,8 +459,22 @@ export default function WelcomeAddDrivers() {
           ) : null}
 
           <div className="space-y-4 pt-2 border-t border-gray-200">
-            {hasClubDriver ? (
+            {showSuccessPanel ? (
               <div className="space-y-4">
+                {driverAddSuccess ? (
+                  <div
+                    className="rounded-lg p-4 space-y-2 border border-green-300 bg-green-50 text-gray-900"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <h3 className="text-base font-semibold text-green-900 m-0">
+                      {t("drivers.welcomeAddSuccessTitle")}
+                    </h3>
+                    <p className="text-sm m-0 text-green-900">
+                      {t("drivers.welcomeAddSuccessBody", { club: club?.name || "" })}
+                    </p>
+                  </div>
+                ) : null}
                 <h3 className="text-md font-semibold m-0">
                   {t("drivers.welcomeDriversAtClubTitle", { club: club?.name || "" })}
                 </h3>
@@ -469,25 +489,23 @@ export default function WelcomeAddDrivers() {
                     </li>
                   ))}
                 </ul>
-                {!manualAddOpen ? (
-                  <div className="flex flex-col gap-3">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={openManualAdd}
-                      className="w-full"
-                    >
-                      {t("drivers.addAdditionalDriverButton")}
-                    </Button>
-                    <Button
-                      type="button"
-                      onClick={() => navigate(afterWelcomePath())}
-                      className="w-full py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
-                    >
-                      {t("drivers.welcomeContinueToApp")}
-                    </Button>
-                  </div>
-                ) : null}
+                <div className="flex flex-col gap-3">
+                  <Button
+                    type="button"
+                    onClick={handleWelcomeContinue}
+                    className="w-full py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+                  >
+                    {t("drivers.welcomeContinueToApp")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={openManualAdd}
+                    className="w-full"
+                  >
+                    {t("drivers.addDriver")}
+                  </Button>
+                </div>
               </div>
             ) : null}
 
@@ -498,6 +516,18 @@ export default function WelcomeAddDrivers() {
                     ? t("drivers.addAdditionalDriverLabel")
                     : t("drivers.addManuallyLabel")}
                 </h3>
+                {showLiveTimeNotice ? (
+                  <div
+                    className="rounded-lg p-4 space-y-2 border border-amber-300 bg-amber-50 text-gray-900"
+                    role="note"
+                  >
+                    <h3 className="text-sm font-bold text-red-700 m-0">
+                      {t("drivers.welcomeLiveTimeTitle")}
+                    </h3>
+                    <p className="text-sm m-0">{t("drivers.welcomeLiveTimeExact")}</p>
+                    <p className="text-sm m-0">{t("drivers.welcomeLiveTimeVariation")}</p>
+                  </div>
+                ) : null}
                 <p className="text-sm text-gray-700 m-0">{t("drivers.welcomeManualHint")}</p>
                 <p className="text-sm text-gray-700 m-0">{t("drivers.welcomeManualSaveHint")}</p>
                 {showPrefillNote ? (

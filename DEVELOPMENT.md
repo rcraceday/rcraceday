@@ -77,7 +77,13 @@ In Supabase **Authentication → URL configuration**:
 - `supabase functions deploy process-nominations-open --no-verify-jwt`
 - `supabase functions deploy send-web-push`
 - `supabase functions deploy import-liverc-results` (requires a logged-in user; JWT is sent by the app). `supabase/config.toml` sets `verify_jwt = false` for this function (auth is enforced in the handler) so browser **OPTIONS** preflight from `localhost` is not blocked. After changing the function, redeploy — v1 returned full HTML and can trigger **Failed to fetch** in the browser; current versions return parsed JSON only.
-- `supabase functions deploy send-recovery-email --no-verify-jwt` — contact form, forgot-email, and confirmation-help mail. Set Supabase Edge secrets:
+- `supabase functions deploy send-recovery-email --no-verify-jwt` — contact form, forgot-email, and confirmation-help mail.
+- **Nomination checkout (Phase 1):** run `scripts/add-nomination-checkout-phase1.sql`, then deploy:
+  - `supabase functions deploy create-nomination-checkout`
+  - `supabase functions deploy stripe-nomination-webhook --no-verify-jwt`
+  - `supabase functions deploy finalize-nomination-pay-at-track`
+  - Set Edge secret `SITE_URL` (same as `VITE_SITE_URL`) for Stripe success/cancel URLs. Each club stores BYO keys under **Admin → Settings → Payments**. Register Stripe webhook `checkout.session.completed` → `/functions/v1/stripe-nomination-webhook` in that club’s Stripe dashboard.
+- `send-recovery-email` secrets:
   - **SMTP** (on Edge, ports **25 and 587 are blocked** — use **465** or your provider’s alternate port such as **2525** / **2587**): `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, optional `SMTP_PORT` (default `465`), `SMTP_SECURE`
   - **Resend (HTTPS)** fallback: `RESEND_API_KEY` (already used when `EMAIL_TRANSPORT=auto` and SMTP port is 587, or when SMTP send fails)
   - `EMAIL_TRANSPORT` — `auto` (default), `smtp`, or `resend`

@@ -4,6 +4,7 @@ import { ClipboardDocumentCheckIcon } from "@heroicons/react/24/solid";
 import { supabase } from "@/supabaseClient";
 import Button from "@/components/ui/Button";
 import BackNavButton from "@/components/ui/BackNavButton";
+import { compareDriversByName } from "@/app/lib/membershipDisplayName";
 import ClubCreditDisplay from "@/components/ui/ClubCreditDisplay";
 import PageTitle from "@/components/ui/PageTitle";
 import { useTranslation } from "@/app/i18n/I18nContext";
@@ -231,11 +232,7 @@ export default function NominationsReview() {
               return { nomination, driver, classes };
             })
             .filter(Boolean)
-            .sort((a, b) =>
-              `${a.driver.last_name || ""} ${a.driver.first_name || ""}`.localeCompare(
-                `${b.driver.last_name || ""} ${b.driver.first_name || ""}`
-              )
-            );
+            .sort((a, b) => compareDriversByName(a.driver, b.driver));
           return { event, drivers };
         })
         .filter((card) => card.drivers.length > 0)

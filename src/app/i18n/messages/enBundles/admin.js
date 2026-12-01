@@ -428,6 +428,8 @@ export default {
       tracksClasses: "Track and Class Manager",
       tracksClassesShort: "Tracks & Classes",
       tracksClassesDesc: "Track layouts and race classes",
+      paymentsShort: "Payments",
+      paymentsDesc: "Stripe, PayPal, and pay at track for nominations",
       email: "Email Settings",
       brandingCard: "Branding",
       maintenance: "Maintenance",
@@ -617,6 +619,32 @@ export default {
       noChampionshipEvents: "Link events to this championship first (event results import).",
       mergedRound: "merged",
       manualRound: "manual",
+    },
+    paymentSettings: {
+      pageTitle: "Payment settings",
+      checkoutTitle: "Nomination checkout",
+      checkoutHint:
+        "Each club uses its own Stripe and PayPal accounts (BYO). Members pay the club directly.",
+      allowPayAtTrack: "Allow pay at track",
+      stripeEnabled: "Enable Stripe Checkout",
+      paypalEnabled: "Enable PayPal Checkout",
+      stripePublishableKey: "Stripe publishable key",
+      paypalClientId: "PayPal client ID",
+      paypalClientIdPlaceholder: "Sandbox or live client ID",
+      secretsTitle: "API secrets (server only)",
+      secretsHint:
+        "Secrets are stored for Edge Functions only. Admins with Settings access can view and update them here.",
+      stripeSecretKey: "Stripe secret key",
+      stripeWebhookSecret: "Stripe webhook signing secret",
+      paypalClientSecret: "PayPal client secret",
+      webhookUrlHint:
+        "Stripe webhook URL: your Supabase project /functions/v1/stripe-nomination-webhook (checkout.session.completed).",
+      save: "Save payment settings",
+      saving: "Saving…",
+      saved: "Payment settings saved.",
+      saveFailed: "Could not save payment settings.",
+      missingSchema:
+        "Payment tables are missing. Run scripts/add-nomination-checkout-phase1.sql in Supabase.",
     },
     driverSettings: {
       save: "Save driver settings",

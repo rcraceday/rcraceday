@@ -40,6 +40,17 @@ import {
   resolveDriverProfilePolicy,
   resolveNominationCodeOfConduct,
 } from "@/app/lib/driverClubSettings";
+import {
+  anyOnlineCheckoutAvailable,
+  getPaymentSettings,
+  paypalCheckoutAvailable,
+  stripeCheckoutAvailable,
+} from "@/app/lib/clubPaymentSettings";
+import {
+  createNominationCheckout,
+  fetchNominationCheckoutStatus,
+  finalizePayAtTrackCheckout,
+} from "@/app/lib/nominationCheckout";
 import useTheme from "@app/providers/useTheme";
 import { calculateUserPricing } from "@app/pages/events/events-sections/calculatePricing";
 import {
@@ -711,6 +722,7 @@ export default function EventNominate() {
   const contentText = palette?.text || "#1f2937";
   const juniorParens = juniorTagInParens(club);
   const codeOfConduct = useMemo(() => resolveNominationCodeOfConduct(club), [club]);
+  const paymentSettings = useMemo(() => getPaymentSettings(club), [club]);
   const { clubs: rcraClubs } = useRcraClubs();
 
   const chassisManufacturerOptions = useMemo(
@@ -737,6 +749,9 @@ export default function EventNominate() {
   const [saved, setSaved] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("");
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
+  const [pendingCheckoutId, setPendingCheckoutId] = useState("");
+  const [paymentStarting, setPaymentStarting] = useState(false);
+  const [checkoutCompleting, setCheckoutCompleting] = useState(false);
   const [otherEntryCounts, setOtherEntryCounts] = useState({});
   const [externalMerchEntryCounts, setExternalMerchEntryCounts] = useState({});
   const [requirementSelections, setRequirementSelections] = useState({});
@@ -795,6 +810,53 @@ export default function EventNominate() {
     const target = focusEl || checkoutErrorRef.current;
     target?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [error, errorPlacement, focusSection]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const checkoutId = params.get("checkout_id");
+    const checkoutState = params.get("checkout");
+    if (!checkoutId || !checkoutState || !eventId || !membership?.id) return;
+
+    if (checkoutState === "cancelled") {
+      showCheckoutError(t("nominate.checkoutCancelled"));
+      navigate(location.pathname, { replace: true });
+      return;
+    }
+    if (checkoutState !== "success") return;
+
+    let cancelled = false;
+    setCheckoutCompleting(true);
+
+    (async () => {
+      for (let attempt = 0; attempt < 30; attempt += 1) {
+        if (cancelled) return;
+        const { status, error: statusError } = await fetchNominationCheckoutStatus(
+          supabase,
+          checkoutId
+        );
+        if (statusError) {
+          showCheckoutError(statusError);
+          setCheckoutCompleting(false);
+          navigate(location.pathname, { replace: true });
+          return;
+        }
+        if (status === "paid") {
+          clearNominateDraft(eventId, membership.id);
+          setCheckoutCompleting(false);
+          navigate(`/${clubSlug}/app/nominations`, { replace: true });
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+      setCheckoutCompleting(false);
+      showCheckoutError(t("nominate.checkoutPending"));
+      navigate(location.pathname, { replace: true });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [location.search, eventId, membership?.id, clubSlug, navigate, location.pathname, t]);
 
   useEffect(() => {
     if (!club?.id) {
@@ -2220,8 +2282,16 @@ export default function EventNominate() {
   const amountToPay = moneyAmount(Math.max(0, cartDue - creditApplied));
   const amountDue = cartDue;
   const nominationCredit = reductionCredit;
+  const legacyStubCheckout =
+    amountToPay > 0.005 &&
+    !anyOnlineCheckoutAvailable(paymentSettings) &&
+    !paymentSettings.allow_pay_at_track;
+  const payAtTrackReady =
+    paymentMethod === "pay_at_track" && pendingCheckoutId && amountToPay > 0.005;
   const checkoutReady =
-    amountToPay <= 0.005 || (paymentConfirmed && paymentSettledForDue === amountToPay);
+    amountToPay <= 0.005 ||
+    payAtTrackReady ||
+    (legacyStubCheckout && paymentConfirmed && paymentSettledForDue === amountToPay);
   const flatRequirements = useMemo(() => flattenRequirements(event?.club_requirements), [event?.club_requirements]);
 
   useEffect(() => {
@@ -2237,6 +2307,120 @@ export default function EventNominate() {
     }
   }, [hydrationReady, hadPaidNominations]);
 
+  function buildEntryRowsWithPreferences(selection) {
+    const classRows = buildNominationEntries(selection);
+    const entries = [...classRows];
+    if (preferenceEnabled && !event?.is_multi_day && selection.preference) {
+      entries.push({
+        class_id: selection.preference,
+        is_preference: true,
+        order_index: classRows.length + 1,
+      });
+    }
+    if (preferenceEnabled && event?.is_multi_day) {
+      const dayCount = (event.days || event.classes_by_day || []).length;
+      let prefOrder = classRows.length + 1;
+      for (let dayIndex = 0; dayIndex < dayCount; dayIndex += 1) {
+        const classId = selection.preferencesByDay?.[dayIndex];
+        if (!classId || !selection.racingDays?.[dayIndex]) continue;
+        entries.push({
+          class_id: classId,
+          is_preference: true,
+          order_index: prefOrder,
+        });
+        prefOrder += 1;
+      }
+    }
+    return entries;
+  }
+
+  async function buildNominationCheckoutPayload(active, method) {
+    const affiliatedClubName =
+      showRcraAffiliationSection && !rcraNonMember && affiliatedClubId
+        ? rcraClubs.find((item) => item.id === affiliatedClubId)?.name || null
+        : null;
+    const rcraIndemnityAt =
+      showRcraAffiliationSection && rcraNonMember && nonRcraIndemnityAccepted
+        ? new Date().toISOString()
+        : null;
+    const checkoutBreakdownAtSave = householdCheckoutBreakdown();
+    const creditClubId = event?.club_id ?? club?.id;
+    const schedule = creditRefundSchedule || (await fetchCreditRefundSchedule(supabase, club));
+
+    const driverPayloads = active.map(({ driver, selection }) => {
+      const practiceMeta = practiceMetaForSelection(selection);
+      return {
+        driver_id: driver.id,
+        total_fee: driverTotal(driver),
+        entries: buildEntryRowsWithPreferences(selection),
+        merchandise: {
+          merch: sanitizeSelectionMerch(merchandise, selection, driver.id, merchLimitContext),
+          addons: selection.addons,
+          requirements: requirementSelections,
+          payment_method: method,
+          practice_days: practiceMeta.practice_days,
+          practice_class_ids: practiceMeta.practice_class_ids,
+          affiliated_club_name: affiliatedClubName,
+          affiliated_rcra_club_id:
+            showRcraAffiliationSection && !rcraNonMember ? affiliatedClubId || null : null,
+          rcra_non_member: showRcraAffiliationSection && rcraNonMember === true,
+          rcra_non_member_indemnity_accepted:
+            showRcraAffiliationSection && rcraNonMember && nonRcraIndemnityAccepted === true,
+          rcra_non_member_indemnity_accepted_at: rcraIndemnityAt,
+          code_of_conduct_accepted: codeOfConductAccepted === true,
+          code_of_conduct_accepted_at: codeOfConductAccepted ? new Date().toISOString() : null,
+          selection_snapshot: nominationSelectionSnapshot(selection),
+          prior_household_paid: priorHouseholdPaid,
+          household_amount_due: amountToPay,
+          nomination_credit_amount: reductionCredit,
+          credit_applied: creditApplied,
+          household_paid_total: method === "pay_at_track" ? priorHouseholdPaid : householdTotal,
+          paid_checkout_breakdown: checkoutBreakdownAtSave,
+        },
+      };
+    });
+
+    const hostClubId = event?.club_id ?? club?.id;
+    const driverClassUpdates = [];
+    active.forEach(({ driver, selection }) => {
+      const rowClubId = hostClubId ?? driver.club_id;
+      if (!rowClubId) return;
+      const classIdSet = new Set([
+        ...Object.keys(selection.transponders || {}),
+        ...Object.keys(selection.chassisManufacturers || {}),
+      ]);
+      for (const classId of classIdSet) {
+        if (!classId) continue;
+        driverClassUpdates.push({
+          driver_id: driver.id,
+          club_id: rowClubId,
+          class_id: classId,
+          transponder_number: selection.transponders?.[classId] ?? "",
+          chassis_manufacturer: String(selection.chassisManufacturers?.[classId] ?? "").trim(),
+        });
+      }
+    });
+
+    return {
+      event_id: eventId,
+      club_id: creditClubId,
+      group_id: membership.id,
+      drivers: driverPayloads,
+      credits: {
+        reduction_amount: reductionCredit,
+        credit_applied: creditApplied,
+        source_event_id: eventId,
+        applied_event_id: eventId,
+        reduction_notes: `Credit from reduced nomination (${event?.name || eventId})`,
+        applied_notes: `Credit applied to nomination (${event?.name || eventId})`,
+        refund_deadline: schedule?.refundDeadline ? schedule.refundDeadline.toISOString() : null,
+        expires_at: schedule?.expiresAt ? schedule.expiresAt.toISOString() : null,
+      },
+      driver_class_updates: driverClassUpdates,
+      club_message_note: clubMessageNote.trim() || null,
+    };
+  }
+
   function rcraCheckoutError(withdrawingPaid) {
     if (withdrawingPaid || !showRcraAffiliationSection) return null;
     if (affiliatedClubId) return null;
@@ -2249,7 +2433,7 @@ export default function EventNominate() {
     return { message: t("nominate.errRcraClubOrDeclare"), section: "rcra" };
   }
 
-  function startPayment(method) {
+  async function startPayment(method) {
     const active = drivers
       .map((driver) => ({ driver, selection: selections[driver.id] || emptySelection() }))
       .filter(({ selection }) => hasNominationActivity(selection));
@@ -2280,6 +2464,79 @@ export default function EventNominate() {
         return;
       }
     }
+
+    if (amountToPay > 0.005) {
+      if (method === "stripe" && !stripeCheckoutAvailable(paymentSettings)) {
+        showCheckoutError(t("nominate.errPaymentsNotConfigured"));
+        return;
+      }
+      if (method === "paypal" && !paypalCheckoutAvailable(paymentSettings)) {
+        showCheckoutError(t("nominate.errPaymentsNotConfigured"));
+        return;
+      }
+      if (method === "pay_at_track" && !paymentSettings.allow_pay_at_track) {
+        showCheckoutError(t("nominate.errPaymentsNotConfigured"));
+        return;
+      }
+      if (
+        method !== "pay_at_track" &&
+        !stripeCheckoutAvailable(paymentSettings) &&
+        !paypalCheckoutAvailable(paymentSettings) &&
+        !paymentSettings.allow_pay_at_track
+      ) {
+        showCheckoutError(t("nominate.errPaymentsNotConfigured"));
+        return;
+      }
+    }
+
+    if (
+      amountToPay > 0.005 &&
+      (method === "stripe" ||
+        method === "paypal" ||
+        method === "pay_at_track" ||
+        anyOnlineCheckoutAvailable(paymentSettings) ||
+        paymentSettings.allow_pay_at_track)
+    ) {
+      setPaymentStarting(true);
+      setError("");
+      setErrorPlacement("page");
+      setFocusSection("");
+      try {
+        const payload = await buildNominationCheckoutPayload(active, method);
+        const { data, error: checkoutError } = await createNominationCheckout(supabase, {
+          clubId: event?.club_id ?? club?.id,
+          eventId,
+          groupId: membership.id,
+          clubSlug,
+          provider: method,
+          amountDue: amountToPay,
+          creditApplied,
+          currency: "aud",
+          payload,
+        });
+        if (checkoutError) {
+          showCheckoutError(checkoutError.message || t("nominate.errCheckoutStart"));
+          setPaymentStarting(false);
+          return;
+        }
+        setPaymentMethod(method);
+        setPendingCheckoutId(data?.checkoutId || "");
+        if (method === "pay_at_track") {
+          setPaymentStarting(false);
+          return;
+        }
+        if (data?.redirectUrl) {
+          window.location.href = data.redirectUrl;
+          return;
+        }
+        showCheckoutError(data?.error || t("nominate.errCheckoutStart"));
+      } catch (err) {
+        showCheckoutError(err?.message || t("nominate.errCheckoutStart"));
+      }
+      setPaymentStarting(false);
+      return;
+    }
+
     setError("");
     setErrorPlacement("page");
     setFocusSection("");
@@ -2297,6 +2554,7 @@ export default function EventNominate() {
     setPaymentConfirmed(false);
     setPaymentMethod("");
     setPaymentSettledForDue(null);
+    setPendingCheckoutId("");
     setError("");
     setErrorPlacement("page");
     setFocusSection("");
@@ -2306,7 +2564,18 @@ export default function EventNominate() {
   async function confirmPaymentAndNominations() {
     if (isEventCancelled(event)) return showCheckoutError(t("nominate.eventCancelled"));
     if (!membership?.id) return showCheckoutError(t("nominate.errMembershipUnavailable"));
-    if (amountToPay > 0.005 && !paymentConfirmed) {
+    if (
+      amountToPay > 0.005 &&
+      (paymentMethod === "stripe" || paymentMethod === "paypal")
+    ) {
+      return showCheckoutError(t("nominate.errPayBalanceFirst", { amount: money(amountToPay) }));
+    }
+    if (amountToPay > 0.005 && paymentMethod === "pay_at_track") {
+      if (!pendingCheckoutId) {
+        return showCheckoutError(t("nominate.errPayBalanceFirst", { amount: money(amountToPay) }));
+      }
+    }
+    if (amountToPay > 0.005 && !paymentConfirmed && paymentMethod !== "pay_at_track") {
       return showCheckoutError(t("nominate.errPayBalanceFirst", { amount: money(amountToPay) }));
     }
     const active = drivers
@@ -2369,6 +2638,32 @@ export default function EventNominate() {
       }
     }
 
+    if (paymentMethod === "pay_at_track" && pendingCheckoutId) {
+      setSaving(true);
+      setError("");
+      const { error: finalizeError } = await finalizePayAtTrackCheckout(supabase, {
+        checkoutId: pendingCheckoutId,
+      });
+      setSaving(false);
+      if (finalizeError) {
+        return showCheckoutError(finalizeError.message || t("nominate.errPayAtTrackFinalize"));
+      }
+      if (clubMessageNote.trim()) {
+        const messageClubId = event?.club_id ?? club?.id;
+        await sendMemberClubMessage({
+          clubId: messageClubId,
+          membershipId: membership.id,
+          eventId,
+          body: clubMessageNote.trim(),
+          senderUserId: user?.id,
+        });
+      }
+      clearNominateDraft(eventId, membership.id);
+      setSaved(true);
+      navigate(`/${clubSlug}/app/nominations`);
+      return;
+    }
+
     setSaving(true);
     setError("");
     setErrorPlacement("page");
@@ -2382,7 +2677,7 @@ export default function EventNominate() {
       showRcraAffiliationSection && rcraNonMember && nonRcraIndemnityAccepted
         ? new Date().toISOString()
         : null;
-    const markPaid = amountToPay <= 0.005 || paymentConfirmed;
+    const markPaid = amountToPay <= 0.005 || (legacyStubCheckout && paymentConfirmed);
     const checkoutBreakdownAtSave = householdCheckoutBreakdown();
     const creditClubId = event?.club_id ?? club?.id;
 
@@ -3943,22 +4238,55 @@ export default function EventNominate() {
                         {error}
                       </div>
                     )}
+                    {checkoutCompleting && (
+                      <p className="text-sm text-text-muted mb-3">{t("nominate.checkoutCompleting")}</p>
+                    )}
                     {!checkoutReady ? (
                       <div className="flex flex-wrap gap-3 pt-1">
-                        <Button className="flex-1" onClick={() => startPayment("stripe")}>
-                          {amountToPay > 0.005
-                            ? `${editingPaidNomination ? t("nominate.payBalanceStripe") : t("nominate.payWithStripe")} (${money(amountToPay)})`
-                            : t("nominate.payWithStripe")}
-                        </Button>
-                        <Button variant="secondary" className="flex-1" onClick={() => startPayment("paypal")}>
-                          {amountToPay > 0.005
-                            ? `${editingPaidNomination ? t("nominate.payBalancePaypal") : t("nominate.payWithPaypal")} (${money(amountToPay)})`
-                            : t("nominate.payWithPaypal")}
-                        </Button>
+                        {(amountToPay <= 0.005 || stripeCheckoutAvailable(paymentSettings)) && (
+                          <Button
+                            className="flex-1"
+                            disabled={paymentStarting || checkoutCompleting}
+                            onClick={() => startPayment("stripe")}
+                          >
+                            {paymentStarting && paymentMethod === "stripe"
+                              ? t("nominate.checkoutRedirecting")
+                              : amountToPay > 0.005
+                                ? `${editingPaidNomination ? t("nominate.payBalanceStripe") : t("nominate.payWithStripe")} (${money(amountToPay)})`
+                                : t("nominate.payWithStripe")}
+                          </Button>
+                        )}
+                        {(amountToPay <= 0.005 || paypalCheckoutAvailable(paymentSettings)) && (
+                          <Button
+                            variant="secondary"
+                            className="flex-1"
+                            disabled={paymentStarting || checkoutCompleting}
+                            onClick={() => startPayment("paypal")}
+                          >
+                            {paymentStarting && paymentMethod === "paypal"
+                              ? t("nominate.checkoutRedirecting")
+                              : amountToPay > 0.005
+                                ? `${editingPaidNomination ? t("nominate.payBalancePaypal") : t("nominate.payWithPaypal")} (${money(amountToPay)})`
+                                : t("nominate.payWithPaypal")}
+                          </Button>
+                        )}
+                        {amountToPay > 0.005 && paymentSettings.allow_pay_at_track && (
+                          <Button
+                            variant="secondary"
+                            className="flex-1"
+                            disabled={paymentStarting || checkoutCompleting}
+                            onClick={() => startPayment("pay_at_track")}
+                          >
+                            {t("nominate.payAtTrack")}
+                          </Button>
+                        )}
                       </div>
                     ) : (
                       <>
-                        {paymentConfirmed && amountToPay > 0.005 && (
+                        {paymentMethod === "pay_at_track" && amountToPay > 0.005 && (
+                          <p className="text-sm text-text-muted">{t("nominate.payAtTrackHint")}</p>
+                        )}
+                        {legacyStubCheckout && paymentConfirmed && amountToPay > 0.005 && (
                           <p className="text-sm text-green-700">
                             {t("nominate.paymentConfirmed", {
                               provider:

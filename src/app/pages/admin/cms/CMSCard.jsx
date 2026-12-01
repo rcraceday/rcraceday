@@ -11,11 +11,11 @@ export default function CMSCard({ title, titleKey, actions, children, style = {}
         background: "#FFFFFF",
         border: "1px solid #E5E7EB",
         borderRadius: "6px",
-        padding: "16px",              // ⭐ tighter padding
+        padding: "20px 20px 22px",
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
-        gap: "12px",                  // ⭐ tighter gap
+        gap: "14px",
         ...style,
       }}
     >
@@ -25,10 +25,10 @@ export default function CMSCard({ title, titleKey, actions, children, style = {}
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
-            marginBottom: "4px",
+            marginBottom: "8px",
           }}
         >
-          <div style={{ fontSize: "18px", fontWeight: 600, color: "#111827" }}>
+          <div style={{ fontSize: "17px", fontWeight: 600, color: "#111827", lineHeight: 1.35 }}>
             {resolvedTitle}
           </div>
 
@@ -44,7 +44,7 @@ export default function CMSCard({ title, titleKey, actions, children, style = {}
         style={{
           display: "flex",
           flexDirection: "column",
-          gap: "8px",                 // ⭐ tighter field spacing
+          gap: "12px",
         }}
       >
         {children}

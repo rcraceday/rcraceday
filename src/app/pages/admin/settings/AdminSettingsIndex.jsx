@@ -13,6 +13,7 @@ export default function AdminSettingsIndex() {
     { path: "membership", titleKey: "admin.membership.title", descKey: "admin.settings.membershipDesc" },
     { path: "event-defaults", titleKey: "admin.settings.eventDefaults", descKey: "admin.settings.eventDefaultsDesc" },
     { path: "driver", titleKey: "admin.settings.driver", descKey: "admin.settings.driverDesc" },
+    { path: "payments", titleKey: "admin.settings.paymentsShort", descKey: "admin.settings.paymentsDesc" },
     { path: "tracks-and-classes", titleKey: "admin.settings.tracksClassesShort", descKey: "admin.settings.tracksClassesDesc" },
   ];
 

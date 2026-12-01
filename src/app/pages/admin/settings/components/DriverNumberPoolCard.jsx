@@ -229,8 +229,8 @@ export default function DriverNumberPoolCard({ club }) {
 
   return (
     <CMSCard titleKey="admin.driverSettings.poolTitle">
-      <div style={cmsLayout.stack}>
-        <p style={{ fontSize: 13, color: "#6B7280", margin: 0, lineHeight: 1.5 }}>
+      <div style={cmsLayout.stackDense}>
+        <p style={{ ...cmsLayout.hint, lineHeight: 1.5 }}>
           {t("admin.driverSettings.poolHint")}
         </p>
 

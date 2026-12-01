@@ -12,6 +12,7 @@ import {
   eventClassMinimumEntries,
 } from "@app/pages/nominations/classMinimumEntries";
 import { richTextToPlainText } from "@/app/lib/richText";
+import { compareDriversByName } from "@/app/lib/membershipDisplayName";
 import NominationDriverExportMeta, {
   DriverCountryFlag,
   DriverPermanentNumber,
@@ -21,12 +22,6 @@ import BackNavButton from "@/components/ui/BackNavButton";
 
 function driverName(driver) {
   return [driver?.first_name, driver?.last_name].filter(Boolean).join(" ").trim();
-}
-
-function sortDrivers(a, b) {
-  return `${a.last_name || ""} ${a.first_name || ""}`.localeCompare(
-    `${b.last_name || ""} ${b.first_name || ""}`
-  );
 }
 
 function classMaxLimit(event, classId) {
@@ -110,7 +105,9 @@ function classNominationTally(group, classMinimum) {
 }
 
 export default function NominationsView() {
-  const { eventId } = useParams();
+  const { clubSlug, eventId } = useParams();
+  const backToEventPath =
+    clubSlug && eventId ? `/${clubSlug}/app/events/${eventId}` : null;
   const { palette } = useTheme();
   const { t } = useTranslation();
   const brand = palette?.primary || "#00438a";
@@ -248,7 +245,7 @@ export default function NominationsView() {
         driverSeen.add(driver.id);
         uniqueDrivers.push(driver);
       });
-      uniqueDrivers.sort(sortDrivers);
+      uniqueDrivers.sort(compareDriversByName);
       return {
         classId,
         name: classMap[classId] || "Unknown class",
@@ -288,22 +285,33 @@ export default function NominationsView() {
     }
   }, [classGroups, activeClassId]);
 
+  const pageTitle = (
+    <PageTitle
+      icon={ClipboardDocumentListIcon}
+      title={t("nominations.viewTitle")}
+      style={{ color: brand }}
+      actions={
+        backToEventPath ? (
+          <BackNavButton to={backToEventPath} label={t("results.backToEvent")} />
+        ) : (
+          <BackNavButton />
+        )
+      }
+    />
+  );
+
   if (loading) {
     return (
-      <div className="min-h-screen w-full bg-background text-text-muted flex items-center justify-center">
-        Loading nominations...
+      <div style={{ minHeight: "100vh", width: "100%", background: palette?.background || "#ffffff" }}>
+        {pageTitle}
+        <p className="text-sm text-text-muted text-center px-4 py-8 m-0">Loading nominations...</p>
       </div>
     );
   }
 
   return (
     <div style={{ minHeight: "100vh", width: "100%", background: palette?.background || "#ffffff" }}>
-      <PageTitle
-        icon={ClipboardDocumentListIcon}
-        title={t("nominations.viewTitle")}
-        style={{ color: brand }}
-        actions={<BackNavButton />}
-      />
+      {pageTitle}
 
       <main className="app-page-main gap-5 max-w-3xl mx-auto w-full">
         {classGroups.length === 0 ? (

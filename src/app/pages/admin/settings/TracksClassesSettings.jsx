@@ -1,8 +1,10 @@
 // TracksClassesSettings.jsx
 import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/supabaseClient";
 
 import CMSCard from "@cms/CMSCard";
+import CMSButton from "@cms/CMSButton";
 import { cmsStyles } from "@cms/styles";
 import { useMembership } from "@/app/providers/MembershipProvider";
 
@@ -17,6 +19,8 @@ const actionIcon = cmsStyles.table.actionIcon;
 
 export default function TracksClassesSettings() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { clubSlug } = useParams();
   const { membership, loadingMembership } = useMembership();
 
   const [loading, setLoading] = useState(true);
@@ -338,12 +342,41 @@ export default function TracksClassesSettings() {
   // -----------------------------
   return (
     <div style={cmsStyles.pageContainer}>
-      <div style={cmsStyles.pageContent}>
-        <div style={cmsStyles.sectionHeader}>
-          <h1 style={cmsStyles.sectionHeaderTitle}>Track and Class Manager</h1>
-          <p style={cmsStyles.sectionHeaderSubtitle}>
-            Track & Class Management.
-          </p>
+      <div
+        style={{
+          ...cmsStyles.pageContent,
+          gap: "28px",
+          paddingTop: "24px",
+          paddingBottom: "48px",
+        }}
+      >
+        <div
+          style={{
+            ...cmsStyles.sectionHeaderWithActions,
+            width: "100%",
+            alignItems: "center",
+            paddingBottom: "20px",
+            marginBottom: "4px",
+            borderBottom: "1px solid #E5E7EB",
+          }}
+        >
+          <header style={{ ...cmsStyles.sectionHeader, gap: "8px", flex: 1, minWidth: 0 }}>
+            <h1 style={cmsStyles.sectionHeaderTitle}>{t("admin.settings.tracksClasses")}</h1>
+            <p style={cmsStyles.sectionHeaderSubtitle}>{t("admin.settings.tracksClassesDesc")}</p>
+          </header>
+
+          <CMSButton
+            variant="secondary"
+            onClick={() => navigate(`/${clubSlug}/app/admin/settings`)}
+            style={{
+              padding: "8px 14px",
+              fontSize: "13px",
+              borderRadius: "6px",
+              flexShrink: 0,
+            }}
+          >
+            ← Back
+          </CMSButton>
         </div>
 
         {error && (

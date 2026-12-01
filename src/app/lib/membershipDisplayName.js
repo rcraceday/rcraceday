@@ -2,6 +2,24 @@ export function formatPersonName(first, last) {
   return [first, last].filter(Boolean).join(" ").trim();
 }
 
+/** LiveTime-style leading `-` / `_` are for import ordering; strip only for sorting. */
+export function stripNameSortPrefix(value) {
+  return String(value ?? "")
+    .trim()
+    .replace(/^[\-_]+/, "")
+    .trim();
+}
+
+export function comparePersonNames(lastA, firstA, lastB, firstB) {
+  const a = `${stripNameSortPrefix(lastA)} ${stripNameSortPrefix(firstA)}`.trim().toLowerCase();
+  const b = `${stripNameSortPrefix(lastB)} ${stripNameSortPrefix(firstB)}`.trim().toLowerCase();
+  return a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
+}
+
+export function compareDriversByName(a, b) {
+  return comparePersonNames(a?.last_name, a?.first_name, b?.last_name, b?.first_name);
+}
+
 export function looksLikeEmail(label) {
   const text = String(label || "").trim();
   return text.includes("@") && text.includes(".");

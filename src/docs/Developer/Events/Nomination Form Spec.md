@@ -65,9 +65,9 @@ The form must only read from the real schema (see `Admin Events Developer.md`, `
 This is a checkout, matching how the club's LiveTime export ultimately expects a `paid` flag per nomination:
 
 1. Driver reviews selections and the household total.
-2. Driver clicks **Pay with Stripe** or **Pay with PayPal**.
-3. **Current state: stubbed.** Clicking either button just flips local state (`paymentMethod`, `paymentConfirmed = true`) to simulate a successful return from the payment provider. See `Nomination Checkout - TODO.md` in this same folder for what real Stripe/PayPal wiring requires (Edge Functions, webhook-verified save, secret keys).
-4. Once `paymentConfirmed` is true, **Confirm Payment & Nominations** becomes available. Only this action writes anything to Supabase:
+2. Driver chooses **Stripe**, **PayPal**, or (if the club allows) **Pay at track** — see `Nomination Checkout - TODO.md`.
+3. **Current state: stubbed.** Stripe/PayPal only flip local state. Target: pending nomination row + redirect (Stripe/PayPal) or unpaid save (pay at track); webhooks mark paid.
+4. **Confirm Payment & Nominations** writes to Supabase only after payment rules are met (paid online via webhook, or pay at track with `paid: false`). Target flow:
    - Deletes any prior `nominations`/`nomination_entries` rows for this household+event (so re-submitting replaces, not duplicates).
    - Inserts one `nominations` row per driver with a class selection, storing `total_fee`, `paid: true`, and a `merchandise` JSON blob containing `{ merch, addons, payment_method }` for that driver's selections.
    - Inserts `nomination_entries` rows (one per selected class, plus one `is_preference` row if a preference was set) referencing `club_classes.id` as `class_id`.

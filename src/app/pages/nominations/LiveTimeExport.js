@@ -9,6 +9,7 @@ import {
   LIVETIME_CSV_HEADERS,
 } from "@/app/lib/livetimeDriverProfileFields";
 import { entryMatchesExportDay } from "@/app/lib/nominations/multiDayNominationDays";
+import { stripNameSortPrefix } from "@/app/lib/membershipDisplayName";
 
 export const LIVETIME_HEADERS = LIVETIME_CSV_HEADERS;
 export { buildDriverClassChassisMap, buildDriverClassTransponderMap };
@@ -121,8 +122,10 @@ export function buildLiveTimeRows({
   });
 
   return rows.sort((a, b) =>
-    `${a.LastName || ""}${a.FirstName || ""}${a.ClassName || ""}`.localeCompare(
-      `${b.LastName || ""}${b.FirstName || ""}${b.ClassName || ""}`
+    `${stripNameSortPrefix(a.LastName)}${stripNameSortPrefix(a.FirstName)}${a.ClassName || ""}`.localeCompare(
+      `${stripNameSortPrefix(b.LastName)}${stripNameSortPrefix(b.FirstName)}${b.ClassName || ""}`,
+      undefined,
+      { sensitivity: "base", numeric: true }
     )
   );
 }

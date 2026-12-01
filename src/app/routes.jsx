@@ -108,6 +108,7 @@ import UserSettings from "@app/pages/admin/settings/UserSettings";
 import MembershipSettings from "@app/pages/admin/settings/MembershipSettings";
 import EventDefaultsSettings from "@app/pages/admin/settings/EventDefaultsSettings";
 import DriverSettings from "@app/pages/admin/settings/DriverSettings";
+import PaymentSettings from "@app/pages/admin/settings/PaymentSettings";
 import TracksClassesSettings from "@app/pages/admin/settings/TracksClassesSettings";
 import AdminMemberships from "@app/pages/admin/AdminMemberships";
 import AdminMembershipEdit from "@app/pages/admin/AdminMembershipEdit";
@@ -486,6 +487,7 @@ export default function AppRoutes() {
         <Route path="settings/membership" element={<MembershipSettings />} />
         <Route path="settings/event-defaults" element={<EventDefaultsSettings />} />
         <Route path="settings/driver" element={<DriverSettings />} />
+        <Route path="settings/payments" element={<PaymentSettings />} />
         <Route path="settings/tracks-and-classes" element={<TracksClassesSettings />} />
         <Route path="events" element={<AdminEvents />} />
         <Route path="events/new" element={<AdminEventEdit />} />

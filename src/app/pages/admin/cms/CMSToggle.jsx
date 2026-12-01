@@ -18,17 +18,21 @@ export default function CMSToggle({
         display: "flex",
         alignItems: "center",
         justifyContent: showLabel ? "space-between" : "center",
-        gap: "12px",
+        gap: "16px",
         cursor: disabled ? "not-allowed" : "pointer",
         opacity: disabled ? 0.55 : 1,
         userSelect: "none",
         fontSize: "14px",
         fontWeight: 500,
         color: "#374151",
-        width: compact ? "auto" : undefined,
+        width: compact ? "auto" : "100%",
+        padding: showLabel ? "6px 0" : 0,
+        lineHeight: 1.45,
       }}
     >
-      {showLabel ? <span>{resolvedLabel}</span> : null}
+      {showLabel ? (
+        <span style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>{resolvedLabel}</span>
+      ) : null}
 
       {/* IMPORTANT FIX:
          Use a button instead of a div so React does NOT swallow the click.

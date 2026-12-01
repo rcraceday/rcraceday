@@ -17,9 +17,12 @@
 - Data-loading bug fixed: previously queried the never-populated `nomination_classes`/`event_classes` tables. Now reads classes from `events.classes_by_day` / `events.classes` + `club_classes` (the real schema per `docs/Developer/Admin/Admin CLasses.md` and `Admin Nominations.md`).
 - Same `event_classes` → `club_classes` fix applied to `NominationsView.jsx` and `AdminEventNominations.jsx` so submitted nominations display class names correctly.
 
-## What's stubbed / not real yet
-- **Payment is fake.** "Pay with Stripe" / "Pay with PayPal" buttons just set local state (`paymentMethod`, `paymentConfirmed`) — there is no session creation, redirect, or webhook. Clicking either button immediately unlocks the "Confirm Payment & Nominations" button.
-- **Save-on-confirm.** `confirmPaymentAndNominations()` writes to `nominations` + `nomination_entries` via Supabase directly from the client, marking `paid: true` unconditionally. This needs to move behind real payment verification once a payment provider is wired up.
+## Phase 1 (in repo — deploy SQL + Edge Functions to activate)
+- **SQL:** `scripts/add-nomination-checkout-phase1.sql` — `clubs.payment_settings`, `club_payment_credentials`, `nomination_checkouts`.
+- **Edge Functions:** `create-nomination-checkout`, `stripe-nomination-webhook`, `finalize-nomination-pay-at-track` (sources under `scripts/edge-functions-phase1/`, copied to `supabase/functions/`).
+- **Admin:** **Settings → Payments** (`PaymentSettings.jsx`) — BYO keys, pay-at-track toggle.
+- **Nominate:** Stripe redirect + return polling; pay-at-track pending row + finalize; zero-balance and legacy no-config clubs still use client confirm (stub) when neither online nor pay-at-track is configured.
+- **PayPal:** create-checkout returns 501 until Orders API is implemented.
 - Dead/legacy pages still exist but are **not routed** (safe to ignore or delete later): `src/app/pages/nominations/NominationsStart.jsx`, `NominationsReview.jsx`, `NominationsSelectClass.jsx`, `NominationsComplete.jsx`, `NominationsConfirmation.jsx`. `NominationsComplete.jsx` already references a `/api/payments/square|paypal/create-session` pattern that could be a useful reference shape for the real integration.
 
 ## To finish real payment integration
@@ -34,7 +37,38 @@
    - Remove the client-side `paid: true` insert once the webhook/backend handles it.
 5. **Testing:** Stripe test mode + PayPal sandbox; verify webhook signature validation; verify nominations are only created after confirmed payment.
 
-## Open questions to resolve before building the above
-- Which provider(s) are actually required for launch — both, or start with one?
-- Should partial/failed payments leave a "pending" nomination row for retry, or nothing at all until success?
-- Where should the Edge Functions get Supabase service-role access from (same pattern as `lookup-membership`)?
+## Product decisions (locked in)
+
+1. **Online providers:** **Stripe and PayPal** (both on nominate + membership checkout where online pay is required).
+2. **Who gets paid:** **The club** — each club configures **its own** Stripe and PayPal credentials (BYO merchant accounts). **Stripe Connect is not v1.** RCRaceDay platform billing (SaaS fee to clubs) is **later**, separate from member checkout.
+3. **Membership:** **One-off annual** Checkout (`mode: payment`), not auto-renew subscriptions.
+4. **Abandoned checkout:** **Pending row (B).** Create a pending nomination/membership checkout record when starting payment (unpaid). Webhook or admin marks `paid: true`. Member can **retry** Stripe/PayPal without re-entering the full form (same pending id in metadata).
+5. **Pay at track:** **Club setting** `allow_pay_at_track`. When **enabled**, checkout offers **three** choices: **Stripe**, **PayPal**, and **Pay at track** (confirm nominations unpaid; club marks paid later). When **disabled**, only **Stripe** and **PayPal** — online payment required before finalize.
+
+## Architecture implications (BYO per club)
+
+- Store per-club payment config (e.g. on `clubs` or `club_payment_settings`): enabled flags, Stripe publishable key (client), secret + webhook secret (server only), PayPal client id/secret, `allow_pay_at_track`.
+- Edge Functions load **that club’s** secrets when creating Checkout / PayPal order; metadata must include `club_id`, `event_id`, `checkout_id` (or pending row id).
+- **Webhooks:** single platform endpoint; verify signature using the club’s stored webhook secret (from event metadata / account id lookup). Each club registers the URL in its own Stripe/PayPal dashboard.
+- **Tax:** Stripe Tax per club account where used; document PayPal tax separately.
+- **Invoicing:** Receipts from Checkout; no platform Invoicing API required for v1.
+
+## Payment UI (nominations — target)
+
+When club has online payments configured and `allow_pay_at_track` is true:
+
+| Method | Member action | `paid` after confirm |
+|--------|---------------|----------------------|
+| Stripe | Redirect to Stripe Checkout; webhook completes pending row | `true` (webhook) |
+| PayPal | Redirect to PayPal Checkout (Orders API); capture webhook | `true` (webhook) |
+| Pay at track | No redirect; confirm saves pending → paid false | `false` until admin/track |
+
+When `allow_pay_at_track` is false: show Stripe + PayPal only; block confirm until webhook path succeeds.
+
+PayPal: **Checkout / Orders API** — same server-driven pattern as Stripe hosted Checkout.
+
+## Open questions still
+
+- Admin UI location for club payment credentials + pay-at-track toggle (likely **Admin → Settings** new card).
+- Edge Functions service role: same pattern as `lookup-membership`.
+- Membership renew/join: same three-option pattern where applicable.

@@ -13,9 +13,25 @@ export default function DriverSettings() {
 
   return (
     <div style={cmsStyles.pageContainer}>
-      <div style={cmsStyles.pageContent}>
-        <div style={cmsStyles.sectionHeaderWithActions}>
-          <header style={cmsStyles.sectionHeader}>
+      <div
+        style={{
+          ...cmsStyles.pageContent,
+          gap: "28px",
+          paddingTop: "24px",
+          paddingBottom: "48px",
+        }}
+      >
+        <div
+          style={{
+            ...cmsStyles.sectionHeaderWithActions,
+            width: "100%",
+            alignItems: "center",
+            paddingBottom: "20px",
+            marginBottom: "4px",
+            borderBottom: "1px solid #E5E7EB",
+          }}
+        >
+          <header style={{ ...cmsStyles.sectionHeader, gap: "8px", flex: 1, minWidth: 0 }}>
             <h1 style={cmsStyles.sectionHeaderTitle}>{t("admin.settings.driver")}</h1>
             <p style={cmsStyles.sectionHeaderSubtitle}>{t("admin.settings.driverDesc")}</p>
           </header>
@@ -24,9 +40,10 @@ export default function DriverSettings() {
             variant="secondary"
             onClick={() => navigate(`/${clubSlug}/app/admin/settings`)}
             style={{
-              padding: "4px 10px",
-              fontSize: "12px",
-              borderRadius: "4px",
+              padding: "8px 14px",
+              fontSize: "13px",
+              borderRadius: "6px",
+              flexShrink: 0,
             }}
           >
             ← Back

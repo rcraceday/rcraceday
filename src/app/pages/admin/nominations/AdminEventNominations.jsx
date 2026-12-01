@@ -12,6 +12,7 @@ import {
 } from "@app/pages/nominations/LiveTimeExport";
 import { useTranslation } from "@/app/i18n/I18nContext";
 import { liveTimeClubName } from "@/app/lib/driverClubSettings";
+import { compareDriversByName } from "@/app/lib/membershipDisplayName";
 import {
   eventDaySelectLabel,
   getEventDayRecords,
@@ -98,7 +99,13 @@ export default function AdminEventNominations() {
   const classMap = useMemo(() => new Map(classes.map((item) => [item.id, item.name || ""])), [classes]);
   const entriesFor = (nominationId) => entries.filter((entry) => entry.nomination_id === nominationId).sort((a, b) => (a.order_index || 0) - (b.order_index || 0));
   const driverRows = nominations.map((nomination) => ({ nomination, driver: driverMap.get(nomination.driver_id), entries: entriesFor(nomination.id) })).filter((row) => row.driver);
-  const sortedDrivers = driverRows.slice().sort((a, b) => sort === "class" ? (classMap.get(a.entries.find((entry) => !entry.is_preference)?.class_id) || "").localeCompare(classMap.get(b.entries.find((entry) => !entry.is_preference)?.class_id) || "") : `${a.driver.last_name}${a.driver.first_name}`.localeCompare(`${b.driver.last_name}${b.driver.first_name}`));
+  const sortedDrivers = driverRows.slice().sort((a, b) =>
+    sort === "class"
+      ? (classMap.get(a.entries.find((entry) => !entry.is_preference)?.class_id) || "").localeCompare(
+          classMap.get(b.entries.find((entry) => !entry.is_preference)?.class_id) || ""
+        )
+      : compareDriversByName(a.driver, b.driver)
+  );
   const classRows = entries.filter((entry) => !entry.is_preference).reduce((groups, entry) => {
     const name = classMap.get(entry.class_id) || t("admin.nominations.unknownClass");
     const nomination = nominations.find((item) => item.id === entry.nomination_id);
@@ -314,7 +321,7 @@ export default function AdminEventNominations() {
               <Card key={name}>
                 <h2 className="font-semibold">{name}</h2>
                 <p className="mt-2 text-sm text-text-muted">
-                  {classDrivers.sort((a, b) => `${a.last_name}${a.first_name}`.localeCompare(`${b.last_name}${b.first_name}`)).map((driver) => `${driver.first_name} ${driver.last_name}`).join(" · ")}
+                  {classDrivers.sort(compareDriversByName).map((driver) => `${driver.first_name} ${driver.last_name}`).join(" · ")}
                 </p>
               </Card>
             ))}
