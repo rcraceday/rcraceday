@@ -7,6 +7,8 @@ import CMSInput from "@cms/CMSInput";
 import { supabase } from "@/supabaseClient";
 import {
   CLUB_ASSETS_BUCKET,
+  clubAssetPreviewUrl,
+  formatClubAssetStorageError,
   removeClubAssetPath,
   uploadClubAsset,
 } from "@/app/lib/clubAssetStorage";
@@ -46,6 +48,8 @@ export default function LogoPicker({
   beforeDeleteStorageFile = null,
   resolveClearConfirmation = null,
   onClearSelection = null,
+  previewUrlOverride = null,
+  previewClassName = "",
 }) {
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -136,8 +140,12 @@ export default function LogoPicker({
       const withUrls = await Promise.all(
         filtered.map(async (f) => {
           const filePath = buildPath(f.name);
-          const url = await getUrlFor(filePath);
-          return { ...f, path: filePath, publicUrl: url };
+          const cacheToken = f.updated_at || f.created_at || Date.now();
+          const publicUrl =
+            bucketName === CLUB_ASSETS_BUCKET
+              ? clubAssetPreviewUrl(supabase, filePath, cacheToken)
+              : await getUrlFor(filePath);
+          return { ...f, path: filePath, publicUrl };
         })
       );
 
@@ -183,11 +191,19 @@ export default function LogoPicker({
       setPreviewUrl(null);
       return;
     }
+    if (previewUrlOverride) {
+      setPreviewUrl(previewUrlOverride);
+      return;
+    }
     (async () => {
+      if (bucketName === CLUB_ASSETS_BUCKET) {
+        setPreviewUrl(clubAssetPreviewUrl(supabase, value));
+        return;
+      }
       const url = await getUrlFor(value);
       setPreviewUrl(url);
     })();
-  }, [value, bucketName, useSignedUrls]);
+  }, [value, previewUrlOverride, bucketName, useSignedUrls]);
 
   const handleUpload = async (file) => {
     if (!file) return;
@@ -206,6 +222,10 @@ export default function LogoPicker({
         });
         if (error || !publicUrl) {
           console.error("LogoPicker upload error", error);
+          setAlertDialog({
+            title: "Upload failed",
+            message: formatClubAssetStorageError(error, "Could not upload this logo."),
+          });
           setUploading(false);
           return;
         }
@@ -222,6 +242,10 @@ export default function LogoPicker({
           });
           if (error || !publicUrl) {
             console.error("LogoPicker upload error", error);
+            setAlertDialog({
+              title: "Upload failed",
+              message: formatClubAssetStorageError(error, "Could not upload this logo."),
+            });
             setUploading(false);
             return;
           }
@@ -322,7 +346,12 @@ export default function LogoPicker({
 
   const deleteFileFromStorage = async (file) => {
     if (bucketName === CLUB_ASSETS_BUCKET) {
-      await removeClubAssetPath(supabase, file.path);
+      const { error } = await removeClubAssetPath(supabase, file.path);
+      if (error) {
+        throw new Error(
+          formatClubAssetStorageError(error, "Could not remove file from storage.")
+        );
+      }
     } else {
       const { error } = await supabase.storage.from(bucketName).remove([file.path]);
       if (error) {
@@ -525,7 +554,9 @@ export default function LogoPicker({
       {confirmDialog}
       {chooserModal}
       <div className="logo-picker-main">
-        <div className="logo-picker-preview">
+        <div
+          className={`logo-picker-preview${previewClassName ? ` ${previewClassName}` : ""}`}
+        >
           {previewUrl ? (
             <img
               src={previewUrl}

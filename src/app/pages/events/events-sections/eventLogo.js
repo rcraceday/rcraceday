@@ -2,14 +2,15 @@ import { getClubAssetPathFromUrl } from "@/app/lib/clubAssetStorage";
 
 /** Storage path for events.logourl (path or legacy public URL). */
 export function eventLogoStoragePath(logourl) {
-  if (!logourl || typeof logourl !== "string") return "";
-  const trimmed = logourl.trim();
-  if (!trimmed) return "";
+  return getClubAssetPathFromUrl(logourl) || "";
+}
 
-  const fromUrl = getClubAssetPathFromUrl(trimmed);
-  if (fromUrl) return fromUrl;
-  if (!trimmed.startsWith("http")) return trimmed.split("?")[0];
-  return "";
+/** Value persisted on events.logourl (storage path or null). */
+export function normalizeEventLogoForSave(logourl) {
+  if (logourl == null || logourl === "") return null;
+  if (typeof logourl !== "string") return null;
+  const path = eventLogoStoragePath(logourl);
+  return path || null;
 }
 
 export function eventLogoSrc(event) {

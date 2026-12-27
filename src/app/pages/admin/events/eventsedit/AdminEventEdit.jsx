@@ -52,6 +52,11 @@ import {
   mergeNominationFieldsFromDom,
 } from "@/app/lib/eventDatetime";
 import { loadTrackAvailableClasses } from "@/app/lib/clubTrackClasses";
+import { clubAssetPreviewUrl } from "@/app/lib/clubAssetStorage";
+import { normalizeEventLogoForSave } from "@/app/pages/events/events-sections/eventLogo";
+import {
+  normalizeExternalEventUrl,
+} from "@/app/pages/events/events-sections/helpers";
 
 const EVENT_EDIT_SELECT =
   "*, pricing, late_entries_enabled, late_fee_activation, late_entries_close";
@@ -107,6 +112,8 @@ const initialEventState = {
   non_member_price: "",
   junior_price: "",
   is_published: true,
+  is_calendar_poster: false,
+  external_event_url: "",
   is_cancelled: false,
   cancelled_at: null,
   created_at: null,
@@ -244,6 +251,10 @@ const normalizedDays = Array.isArray(data.days)
         setEventData({
           ...initialEventState,
           ...data,
+          logourl: normalizeEventLogoForSave(data.logourl),
+          logo_preview_url: normalizeEventLogoForSave(data.logourl)
+            ? clubAssetPreviewUrl(supabase, data.logourl)
+            : null,
           club_slug: clubSlug,
           nominations_open: isoToDatetimeLocal(data.nominations_open),
           nominations_close: isoToDatetimeLocal(data.nominations_close),
@@ -272,6 +283,8 @@ const normalizedDays = Array.isArray(data.days)
               ? data.class_entry_limits
               : {},
           is_multi_day: !!data.is_multi_day,
+          is_calendar_poster: !!data.is_calendar_poster,
+          external_event_url: data.external_event_url || "",
           class_limit_scope:
             data.class_limit_scope === "per_day" ? "per_day" : "per_event",
           class_limit:
@@ -434,9 +447,21 @@ const normalizedDays = Array.isArray(data.days)
     "late_entries_enabled",
   ]);
 
+  const handleLogoChange = (logourl, logo_preview_url) => {
+    setEventData((prev) => ({
+      ...prev,
+      logourl: normalizeEventLogoForSave(logourl),
+      logo_preview_url: logo_preview_url || null,
+    }));
+  };
+
   const handleFieldChange = (field, value) => {
     setEventData((prev) => {
       let next = { ...prev, [field]: value };
+
+      if (field === "logourl") {
+        next.logourl = normalizeEventLogoForSave(value);
+      }
 
       if (field === "pricing") {
         next.pricing = normalizeEventPricing(value);
@@ -812,8 +837,7 @@ const normalizedDays = Array.isArray(data.days)
       return false;
     }
 
-    const finalLogoUrl =
-      typeof snapshot.logourl === "string" ? snapshot.logourl : null;
+    const finalLogoUrl = normalizeEventLogoForSave(snapshot.logourl);
 
 // Normalize days
 const normalizedDays = (snapshot.days || []).map((d, index) => ({
@@ -884,6 +908,10 @@ const payload = {
   pricing: snapshot.pricing ?? {},
 
   is_published: !!isPublished,
+  is_calendar_poster: !!snapshot.is_calendar_poster,
+  external_event_url: snapshot.is_calendar_poster
+    ? normalizeExternalEventUrl(snapshot.external_event_url)
+    : null,
   class_limit:
     snapshot.class_limit == null || snapshot.class_limit === ""
       ? 3
@@ -962,6 +990,10 @@ const payload = {
       setEventData((prev) => ({
         ...prev,
         ...res.data,
+        logourl: normalizeEventLogoForSave(res.data.logourl),
+        logo_preview_url: normalizeEventLogoForSave(res.data.logourl)
+          ? clubAssetPreviewUrl(supabase, res.data.logourl)
+          : null,
         club_slug: clubSlug,
         nominations_open: isoToDatetimeLocal(res.data.nominations_open),
         nominations_close: isoToDatetimeLocal(res.data.nominations_close),
@@ -1000,7 +1032,7 @@ const payload = {
   const validateEvent = (data = eventDataRef.current) => {
     if (isRichTextEmpty(data.name)) return "Event name is required.";
     if (!data.event_type) return "Event type is required.";
-    if (!data.track) return "Track is required.";
+    if (!data.is_calendar_poster && !data.track) return "Track is required.";
 
     if (data.notify_nominations_reminder) {
       if (!data.nominations_reminder_at)
@@ -1034,6 +1066,8 @@ if (data.is_multi_day) {
 
     return null;
   };
+
+  const posterOnly = !!eventData.is_calendar_poster;
 
   // RENDER
   return (
@@ -1117,7 +1151,7 @@ if (data.is_multi_day) {
                       handleFieldChange("is_published", checked)
                     }
                   />
-                  {!isNew && id ? (
+                  {!isNew && id && !posterOnly ? (
                     <EventShareLinkActions event={eventData} compact showHelp={false} />
                   ) : null}
                 </div>
@@ -1126,6 +1160,7 @@ if (data.is_multi_day) {
               <EventBasicsCard
                 event={eventData}
                 onChange={handleFieldChange}
+                onLogoChange={handleLogoChange}
                 eventTypes={eventTypes}
                 tracks={tracks}
               />
@@ -1135,52 +1170,64 @@ if (data.is_multi_day) {
               <EventTimingCard event={eventData} onChange={handleFieldChange} />
             </CMSCard>
 
-            <CMSCard titleKey="admin.events.nominations">
-              <EventNominationsCard
-                event={eventData}
-                onChange={handleFieldChange}
-                onSendOpenNotifications={handleSendOpenNotificationsNow}
-                sendingOpenNotifications={sendingOpenNotifications}
-                canSendOpenNotifications={!isNew && !!id}
-                onSendReminderNotifications={handleSendReminderNotificationsNow}
-                sendingReminderNotifications={sendingReminderNotifications}
-                canSendReminderNotifications={!isNew && !!id}
-              />
-            </CMSCard>
+            {!posterOnly ? (
+              <CMSCard titleKey="admin.events.nominations">
+                <EventNominationsCard
+                  event={eventData}
+                  onChange={handleFieldChange}
+                  onSendOpenNotifications={handleSendOpenNotificationsNow}
+                  sendingOpenNotifications={sendingOpenNotifications}
+                  canSendOpenNotifications={!isNew && !!id}
+                  onSendReminderNotifications={handleSendReminderNotificationsNow}
+                  sendingReminderNotifications={sendingReminderNotifications}
+                  canSendReminderNotifications={!isNew && !!id}
+                />
+              </CMSCard>
+            ) : null}
 
-            <CMSCard titleKey="admin.common.classes">
-              <ClassesCard
-                event={eventData}
-                onChange={handleFieldChange}
-                onClassesChange={handleClassesChange}
-              />
-            </CMSCard>
+            {!posterOnly ? (
+              <CMSCard titleKey="admin.common.classes">
+                <ClassesCard
+                  event={eventData}
+                  onChange={handleFieldChange}
+                  onClassesChange={handleClassesChange}
+                />
+              </CMSCard>
+            ) : null}
 
-            <CMSCard titleKey="admin.events.pricing">
-              <EventPricingCard event={eventData} onChange={handleFieldChange} />
-            </CMSCard>
+            {!posterOnly ? (
+              <CMSCard titleKey="admin.events.pricing">
+                <EventPricingCard event={eventData} onChange={handleFieldChange} />
+              </CMSCard>
+            ) : null}
 
-            <CMSCard titleKey="admin.common.clubRequirements">
-              <EventRequirementsCard
-                event={eventData}
-                onChange={handleFieldChange}
-              />
-            </CMSCard>
+            {!posterOnly ? (
+              <CMSCard titleKey="admin.common.clubRequirements">
+                <EventRequirementsCard
+                  event={eventData}
+                  onChange={handleFieldChange}
+                />
+              </CMSCard>
+            ) : null}
 
-            <CMSCard titleKey="admin.events.merchandise">
-              <EventMerchandiseCard
-                event={eventData}
-                onChange={handleFieldChange}
-              />
-            </CMSCard>
+            {!posterOnly ? (
+              <CMSCard titleKey="admin.events.merchandise">
+                <EventMerchandiseCard
+                  event={eventData}
+                  onChange={handleFieldChange}
+                />
+              </CMSCard>
+            ) : null}
 
-            <CMSCard titleKey="admin.events.classAddOns">
-              <EventClassAddOnsCard
-                event={eventData}
-                onChange={handleFieldChange}
-                availableClasses={eventData.available_classes}
-              />
-            </CMSCard>
+            {!posterOnly ? (
+              <CMSCard titleKey="admin.events.classAddOns">
+                <EventClassAddOnsCard
+                  event={eventData}
+                  onChange={handleFieldChange}
+                  availableClasses={eventData.available_classes}
+                />
+              </CMSCard>
+            ) : null}
 
             <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
               <CMSButton

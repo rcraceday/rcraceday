@@ -54,6 +54,7 @@ import {
 import useTheme from "@app/providers/useTheme";
 import { calculateUserPricing } from "@app/pages/events/events-sections/calculatePricing";
 import {
+  isCalendarPosterEvent,
   isEventCancelled,
   isMajorEventType,
   resolveEventPricing,
@@ -905,6 +906,10 @@ export default function EventNominate() {
       const { data: eventRow, error: eventError } = await supabase.from("events").select("*").eq("id", eventId).single();
       if (cancelled) return;
       if (eventError) showPageError(t("nominate.errLoadEvent"));
+      if (eventRow && isCalendarPosterEvent(eventRow)) {
+        navigate(`/${clubSlug}/app/events/${eventId}`, { replace: true });
+        return;
+      }
       setEvent(eventRow || null);
 
       if (eventRow?.track) {
@@ -959,7 +964,7 @@ export default function EventNominate() {
       document.removeEventListener("visibilitychange", refetch);
       window.removeEventListener("focus", refetch);
     };
-  }, [eventId]);
+  }, [clubSlug, eventId, navigate, t]);
 
   useEffect(() => {
     async function fetchAssignedDriverClasses() {
@@ -3133,15 +3138,14 @@ export default function EventNominate() {
         >
           <div style={{ position: "relative", zIndex: 1 }}>
             <div
-              className="flex flex-col items-center mb-4"
+              className="flex flex-col items-center mb-4 event-logo-header-band"
               style={{
                 background: `linear-gradient(180deg, ${brand} 0%, ${palette?.surfaceAlt || "#f9fafb"} 70%)`,
-                padding: "24px 0",
                 borderRadius: "8px",
               }}
             >
               <div
-                className="border rounded-[10px] overflow-hidden flex items-center justify-center w-[200px] h-[200px] sm:w-[260px] sm:h-[260px] mb-3 relative"
+                className="border rounded-[10px] overflow-hidden flex items-center justify-center event-logo-hero mb-3 relative"
                 style={{ background: palette?.surface || "#ffffff", borderColor: palette?.surfaceBorder || "#e5e7eb" }}
               >
                 {logoSrc ? (

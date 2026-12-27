@@ -79,7 +79,7 @@ export default function EventDetailsBasics({ event, brand }) {
     <div className="flex flex-col sm:flex-row gap-6 items-start">
 
       {/* LOGO */}
-      <div className="w-20 h-20 bg-white border border-gray-200 rounded-lg overflow-hidden flex items-center justify-center flex-shrink-0">
+      <div className="event-logo-list bg-white border border-gray-200 rounded-lg overflow-hidden flex items-center justify-center">
         {logo && (
           <img
             src={logo}

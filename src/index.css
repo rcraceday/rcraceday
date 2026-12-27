@@ -1611,6 +1611,43 @@ html.body-drawer-open body {
   overflow: hidden;
 }
 
+/* Event logos — shared display sizes (details, list, calendar) */
+.event-logo-header-band {
+  box-sizing: border-box;
+  padding: 24px 12px 20px;
+}
+
+.event-logo-hero {
+  box-sizing: border-box;
+  width: min(100%, 280px);
+  height: 280px;
+  max-width: 100%;
+  flex-shrink: 0;
+}
+
+@media (min-width: 640px) {
+  .event-logo-hero {
+    width: 320px;
+    height: 320px;
+  }
+}
+
+.event-logo-list {
+  box-sizing: border-box;
+  width: 6.75rem;
+  height: 6.75rem;
+  flex-shrink: 0;
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+
+@media (min-width: 768px) {
+  .event-logo-list {
+    width: 7.75rem;
+    height: 7.75rem;
+  }
+}
+
 .event-month-section {
   background: #fff;
 }

@@ -1,7 +1,14 @@
 import { Link } from "react-router-dom";
 import useTheme from "@/app/providers/useTheme";
 import Button from "@/components/ui/Button";
-import { formatDate, isEventCancelled, isEventCompleted, isNominationsOpen } from "./events-sections/helpers";
+import {
+  formatDate,
+  isCalendarPosterEvent,
+  isEventCancelled,
+  isEventCompleted,
+  isNominationsOpen,
+  normalizeExternalEventUrl,
+} from "./events-sections/helpers";
 import { sanitizeRichTextHtml } from "@/app/lib/richText";
 import { useTranslation } from "@/app/i18n/I18nContext";
 import CalendarEventTypeChip from "./calendar/CalendarEventTypeChip";
@@ -62,14 +69,16 @@ export default function EventCard({
         ? formatDate(eventDate)
         : t("eventCard.dateTbd");
   const cancelled = isEventCancelled(event);
-  const nominationsOpen = !cancelled && isNominationsOpen(event);
+  const isPoster = isCalendarPosterEvent(event);
+  const externalEventUrl = normalizeExternalEventUrl(event.external_event_url);
+  const nominationsOpen = !cancelled && !isPoster && isNominationsOpen(event);
   const isCompleted = !cancelled && (isEventCompleted(event) || Boolean(isPast));
   const showNominatedBadge = hasNomination || hasHouseholdInResults;
   const nominationStatusLabel = hasNomination
     ? nominationSummary || t("eventCard.nominated")
     : cancelled
     ? null
-    : event.nominations_open
+    : !isPoster && event.nominations_open
     ? t("eventCard.nominationsOpenOn", {
         date: formatDate(event.nominations_open),
       })
@@ -125,9 +134,13 @@ export default function EventCard({
         to={`/${clubSlug}/app/events/${event.id}`}
         className="flex min-w-0 gap-3 p-3 no-underline items-start md:items-center"
       >
-        <div className="shrink-0 w-[4.5rem] h-[4.5rem] rounded-xl border border-border/80 bg-white flex items-center justify-center overflow-hidden p-1">
+        <div className="event-logo-list rounded-xl border border-border/80 bg-white flex items-center justify-center overflow-hidden p-1.5">
           {logoSrc ? (
-            <img src={logoSrc} alt="" className="max-h-full max-w-full object-contain" />
+            <img
+              src={logoSrc}
+              alt=""
+              className="max-h-full max-w-full object-contain rounded-lg"
+            />
           ) : (
             <span className="text-[10px] text-text-muted text-center px-1">
               {t("eventCard.event")}
@@ -169,6 +182,16 @@ export default function EventCard({
             {t("eventCard.viewEvent")}
           </Button>
         </Link>
+        {isPoster && externalEventUrl ? (
+          <a href={externalEventUrl} target="_blank" rel="noopener noreferrer" className="inline-block no-underline">
+            <Button
+              variant="success"
+              className="!py-1.5 !text-xs !text-[12px] whitespace-nowrap min-w-[7.5rem] px-3"
+            >
+              {t("eventCard.externalEventLink")}
+            </Button>
+          </a>
+        ) : null}
         {nominationsOpen && (
           <Link
             to={`/${clubSlug}/app/events/${event.id}/nominate`}

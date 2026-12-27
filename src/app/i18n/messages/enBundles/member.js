@@ -14,6 +14,9 @@ export default {
     viewResults: "View Results",
     results: "Results",
     event: "Event",
+    externalEventLink: "Host club event",
+    calendarPosterNote:
+      "Nominations are not run through this club. Use the link below for the host event.",
   },
   results: {
     title: "My Results",

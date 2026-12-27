@@ -24,26 +24,41 @@ export function getExtensionFromFile(file, fallback = "jpg") {
   return fallback;
 }
 
-/** Storage path from a public URL or a path already stored in the DB. */
+/** Storage object path from a public URL or a value stored in the DB (path or URL). */
 export function getClubAssetPathFromUrl(urlOrPath) {
   if (!urlOrPath || typeof urlOrPath !== "string") return null;
-  if (!urlOrPath.includes("/") && !urlOrPath.startsWith("http")) {
-    return urlOrPath.split("?")[0];
-  }
+  const trimmed = urlOrPath.trim();
+  if (!trimmed) return null;
 
   const marker = `/${CLUB_ASSETS_BUCKET}/`;
-  const markerIndex = urlOrPath.indexOf(marker);
-  if (markerIndex === -1) return null;
+  const markerIndex = trimmed.indexOf(marker);
+  if (markerIndex !== -1) {
+    return decodeURIComponent(
+      trimmed.slice(markerIndex + marker.length).split("?")[0]
+    );
+  }
 
-  return decodeURIComponent(
-    urlOrPath.slice(markerIndex + marker.length).split("?")[0]
-  );
+  if (trimmed.startsWith("http")) return null;
+
+  const path = trimmed.split("?")[0].replace(/^\/+/, "");
+  if (!path || path.includes("..")) return null;
+  return path;
 }
 
 export function getClubAssetPublicUrl(supabase, path) {
   if (!path) return null;
   const { data } = supabase.storage.from(CLUB_ASSETS_BUCKET).getPublicUrl(path);
   return data?.publicUrl ?? null;
+}
+
+/** Public URL with cache-bust query (same storage path can show a stale image after overwrite). */
+export function clubAssetPreviewUrl(supabase, urlOrPath, bust) {
+  const path = getClubAssetPathFromUrl(urlOrPath);
+  if (!path) return null;
+  const base = getClubAssetPublicUrl(supabase, path);
+  if (!base) return null;
+  const version = bust != null && bust !== "" ? bust : Date.now();
+  return `${base.split("?")[0]}?v=${version}`;
 }
 
 /** Resolve a stored path or public URL to the current Supabase public URL (drops stale query params). */
@@ -105,15 +120,34 @@ export function memberBadgeImageCandidates(supabase, club) {
   return candidates;
 }
 
+export function formatClubAssetStorageError(error, fallback = "Storage operation failed.") {
+  if (!error) return fallback;
+  const message = String(error.message || error.error || error).trim();
+  if (!message) return fallback;
+  const lower = message.toLowerCase();
+  if (
+    lower.includes("row-level security") ||
+    lower.includes("permission") ||
+    lower.includes("not allowed") ||
+    lower.includes("unauthorized")
+  ) {
+    return `${message} Ask your club to run scripts/fix-club-assets-storage-rls.sql in Supabase if deletes never stick.`;
+  }
+  return message;
+}
+
 export async function removeClubAssetPath(supabase, urlOrPath) {
   const path = getClubAssetPathFromUrl(urlOrPath);
-  if (!path) return { error: null };
+  if (!path) {
+    return { data: null, error: new Error("Invalid club-assets path") };
+  }
 
-  const { error } = await supabase.storage.from(CLUB_ASSETS_BUCKET).remove([path]);
+  const { data, error } = await supabase.storage.from(CLUB_ASSETS_BUCKET).remove([path]);
   if (error) {
     console.warn("[clubAssetStorage] remove failed:", path, error);
+    return { data: null, error };
   }
-  return { error: null };
+  return { data, error: null };
 }
 
 /**
@@ -139,9 +173,23 @@ export async function uploadClubAsset(
 
   const uploadOptions = {
     upsert: true,
-    cacheControl: "3600",
+    cacheControl: "60",
     contentType,
   };
+
+  const { error: removeBeforeUploadError } = await supabase.storage
+    .from(CLUB_ASSETS_BUCKET)
+    .remove([objectPath]);
+  if (removeBeforeUploadError) {
+    const removeMsg = String(removeBeforeUploadError.message || "").toLowerCase();
+    const blocked =
+      removeMsg.includes("row-level security") ||
+      removeMsg.includes("permission") ||
+      removeMsg.includes("not allowed");
+    if (blocked) {
+      return { publicUrl: null, path: null, error: removeBeforeUploadError };
+    }
+  }
 
   let { error: uploadError } = await supabase.storage
     .from(CLUB_ASSETS_BUCKET)
@@ -152,7 +200,12 @@ export async function uploadClubAsset(
     const exists =
       message.includes("already exists") || message.includes("duplicate");
     if (exists) {
-      await supabase.storage.from(CLUB_ASSETS_BUCKET).remove([objectPath]);
+      const { error: retryRemoveError } = await supabase.storage
+        .from(CLUB_ASSETS_BUCKET)
+        .remove([objectPath]);
+      if (retryRemoveError) {
+        return { publicUrl: null, path: null, error: retryRemoveError };
+      }
       ({ error: uploadError } = await supabase.storage
         .from(CLUB_ASSETS_BUCKET)
         .upload(objectPath, file, uploadOptions));
@@ -164,7 +217,7 @@ export async function uploadClubAsset(
   }
 
   if (previousPath && previousPath !== objectPath) {
-    await supabase.storage.from(CLUB_ASSETS_BUCKET).remove([previousPath]);
+    await removeClubAssetPath(supabase, previousPath);
   }
 
   const baseUrl = getClubAssetPublicUrl(supabase, objectPath);

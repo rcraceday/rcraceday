@@ -78,6 +78,14 @@ Run in order in the Supabase SQL editor:
 
 Users manage chips under **Settings → Account → My transponders**. Nominate and driver manager comboboxes suggest the same inventory at every club.
 
+### Calendar poster events (no nominations)
+
+To list an event on your club calendar without opening nominations here (for example NSW titles run by another club), run `scripts/add-event-calendar-poster.sql` in the Supabase SQL editor. In **Admin → Events**, enable **Calendar poster only** and optional **Link to host event**.
+
+### Club-assets storage (event logos, branding uploads)
+
+If club admins can upload images but **delete or replace** files in the logo picker never sticks, run `scripts/fix-club-assets-storage-rls.sql` in the Supabase SQL editor (after `create-club-admin-grants.sql`). Driver avatars under the same bucket also need `scripts/fix-driver-avatars-storage-rls.sql` when applicable.
+
 ### Global roster / platform people (Phase 2)
 
 Run in order in the Supabase SQL editor:

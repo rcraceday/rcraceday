@@ -204,6 +204,11 @@ export default {
       nominations: "Nominations",
       typeAndTrack: "Type & Track",
       eventTiming: "Event Timing",
+      calendarPosterOnly: "Calendar poster only",
+      calendarPosterHint:
+        "Shows on your club calendar and event page without opening nominations here. Use event type (e.g. State Titles) for calendar styling. Track is optional.",
+      externalEventLink: "Link to host event",
+      externalEventLinkPlaceholder: "https://host-club.rcraceday.com/…/events/…",
       limitsBehaviour: "Limits & Behaviour",
       classMinimumEntries: "Class Minimum Entries",
       liveTimeBelowMin: "LiveTime includes classes below minimum",

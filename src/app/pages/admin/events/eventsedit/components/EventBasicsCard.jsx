@@ -9,20 +9,29 @@ import { AddButton, DeleteButton } from "@cms/CMSButtonSet";
 import { cmsLayout } from "@cms/layout";
 import LogoPicker from "../../../components/LogoPicker";
 import { supabase } from "@/supabaseClient";
-import { eventLogoPath, removeClubAssetPath } from "@/app/lib/clubAssetStorage";
+import {
+  eventLogoPath,
+  formatClubAssetStorageError,
+  removeClubAssetPath,
+} from "@/app/lib/clubAssetStorage";
 import { clubStorageFolder } from "@/app/lib/storageLayout";
-import { eventLogoStoragePath } from "@/app/pages/events/events-sections/eventLogo";
+import {
+  eventLogoStoragePath,
+  normalizeEventLogoForSave,
+} from "@/app/pages/events/events-sections/eventLogo";
 import { useTranslation } from "@/app/i18n/I18nContext";
 
 
 export default function EventBasicsCard({
   event,
   onChange,
+  onLogoChange,
   eventTypes = [],
   tracks = [],
 }) {
   const { t } = useTranslation();
   const isMulti = !!event.is_multi_day;
+  const posterOnly = !!event.is_calendar_poster;
 
   const days = Array.isArray(event.days)
     ? event.days.map((d) => (typeof d === "string" ? { date: d, label: "" } : d))
@@ -31,7 +40,11 @@ export default function EventBasicsCard({
   useEffect(() => {
     // If there's exactly one track available and the event has no track set,
     // ensure the track is present in the form immediately.
-    if (tracks.length === 1 && (event.track == null || event.track === "")) {
+    if (
+      !posterOnly &&
+      tracks.length === 1 &&
+      (event.track == null || event.track === "")
+    ) {
       onChange("track", tracks[0].id);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,15 +125,30 @@ export default function EventBasicsCard({
     if (!previousPath) return;
     const { data: others } = await fetchOtherEventsUsingLogo(previousPath);
     if (!others?.length) {
-      await removeClubAssetPath(supabase, previousPath);
+      const { error } = await removeClubAssetPath(supabase, previousPath);
+      if (error) {
+        console.warn(
+          "[EventBasicsCard] releaseUnusedEventLogo:",
+          formatClubAssetStorageError(error)
+        );
+      }
+    }
+  };
+
+  const applyLogoState = (filePath, publicUrl) => {
+    const nextPath = normalizeEventLogoForSave(filePath);
+    if (typeof onLogoChange === "function") {
+      onLogoChange(nextPath, publicUrl || null);
+    } else {
+      onChange("logourl", nextPath);
+      onChange("logo_preview_url", publicUrl || null);
     }
   };
 
   const handleLogoPathChange = (filePath, publicUrl) => {
     const previousPath = eventLogoStoragePath(event.logourl);
-    const nextPath = filePath || null;
-    onChange("logourl", nextPath);
-    onChange("logo_preview_url", publicUrl || null);
+    const nextPath = normalizeEventLogoForSave(filePath);
+    applyLogoState(filePath, publicUrl);
     if (previousPath && previousPath !== nextPath) {
       releaseUnusedEventLogo(previousPath);
     }
@@ -171,16 +199,12 @@ export default function EventBasicsCard({
     const previousPath = eventLogoStoragePath(event.logourl);
     if (!previousPath) return;
 
-    const { data: others, error } = await fetchOtherEventsUsingLogo(previousPath);
+    const { error } = await fetchOtherEventsUsingLogo(previousPath);
     if (error) {
       throw new Error("Could not check whether other events use this logo.");
     }
 
-    onChange("logourl", null);
-    onChange("logo_preview_url", null);
-    if (!others?.length) {
-      await removeClubAssetPath(supabase, previousPath);
-    }
+    handleLogoPathChange(null, null);
   };
 
   const isTitleEvent =
@@ -321,6 +345,26 @@ export default function EventBasicsCard({
         required
       />
 
+      <CMSToggle
+        labelKey="admin.events.calendarPosterOnly"
+        checked={posterOnly}
+        onChange={(checked) => onChange("is_calendar_poster", checked)}
+      />
+      {posterOnly ? (
+        <p style={{ margin: 0, fontSize: 13, color: "#6B7280", lineHeight: 1.45 }}>
+          {t("admin.events.calendarPosterHint")}
+        </p>
+      ) : null}
+      {posterOnly ? (
+        <CMSInput
+          label={t("admin.events.externalEventLink")}
+          type="url"
+          value={event.external_event_url || ""}
+          placeholder={t("admin.events.externalEventLinkPlaceholder")}
+          onChange={(value) => onChange("external_event_url", value)}
+        />
+      ) : null}
+
             <CMSToggle
         labelKey="cms.requiresRcra"
         checked={!!event.requires_rcra_club}
@@ -332,7 +376,7 @@ export default function EventBasicsCard({
       {tracks.length === 1 ? (
         <div>
           <label style={{ display: "block", marginBottom: "6px", fontWeight: 600 }}>
-            {requiredLabel(t("cms.track"))}
+            {posterOnly ? t("cms.track") : requiredLabel(t("cms.track"))}
           </label>
           <div
             style={{
@@ -350,12 +394,12 @@ export default function EventBasicsCard({
         </div>
       ) : (
         <CMSSelect
-          label={requiredLabel(t("cms.track"))}
+          label={posterOnly ? t("cms.track") : requiredLabel(t("cms.track"))}
           value={event.track || ""}
           options={trackOptions}
           placeholder="Select track..."
           onChange={(value) => onChange("track", value)}
-          required
+          required={!posterOnly}
         />
       )}
       
@@ -377,6 +421,7 @@ export default function EventBasicsCard({
           bucketName="club-assets"
           prefix={logoPrefix}
           value={eventLogoStoragePath(event.logourl) || ""}
+          previewUrlOverride={event.logo_preview_url || null}
           useSignedUrls={false}
           buildUploadPath={
             event.club_slug && event.id
@@ -388,6 +433,7 @@ export default function EventBasicsCard({
           resolveClearConfirmation={resolveRemoveEventLogoConfirmation}
           onClearSelection={performRemoveEventLogo}
           beforeDeleteStorageFile={beforeDeleteEventLogoFromStorage}
+          previewClassName="logo-picker-preview--event"
         />
       </div>
 

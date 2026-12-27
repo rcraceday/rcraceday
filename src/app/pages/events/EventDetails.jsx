@@ -25,8 +25,10 @@ import {
 } from "@/app/lib/eventClassLimit";
 import { useMembership } from "@/app/providers/MembershipProvider";
 import {
+  isCalendarPosterEvent,
   isEventCancelled,
   isNominationsOpen,
+  normalizeExternalEventUrl,
   perEntryFeeDisplayRows,
   resolveEventPricing,
 } from "@/app/pages/events/events-sections/helpers";
@@ -453,8 +455,10 @@ if (!event) {
 const primaryDate = formatEventDate(event);
 
 const cancelled = isEventCancelled(event);
+const isPoster = isCalendarPosterEvent(event);
+const externalEventUrl = normalizeExternalEventUrl(event.external_event_url);
 const cancellationPolicy = getCancellationPolicy(club);
-const nominationsAreOpen = !cancelled && isNominationsOpen(event);
+const nominationsAreOpen = !cancelled && !isPoster && isNominationsOpen(event);
 
 const nominateButtonClassName =
   "!py-2.5 !px-6 !text-sm font-semibold !rounded-sm";
@@ -500,18 +504,15 @@ return (
 {/* EVENT NAME & LOGO HEADER BLOCK (with gradient) */}
 {/* --------------------------------------------- */}
 <div
-  className="flex flex-col items-center mb-4"
+  className="flex flex-col items-center mb-4 event-logo-header-band"
   style={{
     background: `linear-gradient(180deg, ${brand} 0%, ${palette?.surfaceAlt || "#f9fafb"} 70%)`,
-    padding: "24px 0",
     borderRadius: "8px",
   }}
 >
       <div
     className="
-      border rounded-[10px] overflow-hidden flex items-center justify-center
-      w-[200px] h-[200px]    /* ⭐ mobile */
-      sm:w-[260px] sm:h-[260px] /* ⭐ desktop unchanged */
+      border rounded-[10px] overflow-hidden flex items-center justify-center event-logo-hero
       mb-3
       relative
     "
@@ -545,6 +546,19 @@ return (
     }}
   />
 </div>
+
+{isPoster && (
+  <div
+    className="mb-4 rounded-md px-3 py-3 text-sm"
+    style={{
+      background: "#EFF6FF",
+      color: "#1E40AF",
+      border: "1px solid #93C5FD",
+    }}
+  >
+    <p className="m-0">{t("eventCard.calendarPosterNote")}</p>
+  </div>
+)}
 
 {cancelled && (
   <div
@@ -586,7 +600,8 @@ return (
     )}
 
     {/* Nominations */}
-    {(event.nominations_open ||
+    {!isPoster &&
+    (event.nominations_open ||
       event.nominations_close ||
       event.late_entries_enabled) && (
       <div className="text-[14px] leading-[1.5] mb-1">
@@ -620,7 +635,15 @@ return (
   {/* RIGHT SIDE — Buttons horizontal OR Notify */}
   <div className="event-details-right w-full md:w-auto flex flex-col items-start md:items-end gap-2">
 
-    {cancelled ? (
+    {isPoster && externalEventUrl ? (
+      <div className="event-details-right-buttons flex flex-row gap-2 w-full md:w-auto justify-start md:justify-end">
+        <a href={externalEventUrl} target="_blank" rel="noopener noreferrer" className="no-underline">
+          <Button variant="success" className={nominateButtonClassName}>
+            {t("eventCard.externalEventLink")}
+          </Button>
+        </a>
+      </div>
+    ) : cancelled ? (
       <div className="event-details-right-buttons flex flex-row gap-2 w-full md:w-auto justify-start md:justify-end">
         {hasResults && (
           <Link to={`/${clubSlug}/app/events/${id}/results`} className="no-underline">
@@ -653,7 +676,7 @@ return (
           <Link to={`/${clubSlug}/app/events/${id}/results`} className="no-underline">
             <Button className={nominateButtonClassName}>{t("eventCard.viewResults")}</Button>
           </Link>
-        ) : (
+        ) : isPoster ? null : (
           <label className="flex items-center gap-2 text-sm cursor-pointer">
             <input type="checkbox" />
             Notify When Nominations Open

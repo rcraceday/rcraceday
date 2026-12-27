@@ -22,6 +22,18 @@ export function isMajorEventType(event) {
   return MAJOR_EVENT_TYPES.has(type);
 }
 
+/** Informational calendar entry — no nominations on this club. */
+export function isCalendarPosterEvent(event) {
+  return !!event?.is_calendar_poster;
+}
+
+export function normalizeExternalEventUrl(url) {
+  const trimmed = String(url || "").trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
 /** `all` | `club` (club-run meets, incl. championship rounds) | `major` (state + national titles). */
 export function matchesEventsCategoryFilter(event, categoryFilter) {
   if (!categoryFilter || categoryFilter === "all") return true;
@@ -54,7 +66,7 @@ export function isEventCompleted(event, now = new Date()) {
 
 /** True when drivers may nominate (standard window or late-entry window). */
 export function isNominationsOpen(event, now = new Date()) {
-  if (!event || isEventCancelled(event)) return false;
+  if (!event || isEventCancelled(event) || isCalendarPosterEvent(event)) return false;
 
   const open = parseEventDate(event.nominations_open);
   const close = parseEventDate(event.nominations_close);
