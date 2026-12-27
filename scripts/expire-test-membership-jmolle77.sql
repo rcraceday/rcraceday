@@ -11,7 +11,8 @@ where lower(trim(email)) = lower(trim('jmolle77@gmail.com'));
 update public.household_memberships
 set
   end_date = (current_date - interval '1 day')::date,
-  status = 'active'
+  status = 'active',
+  membership_renewal_notified = '{}'::jsonb
 where lower(trim(email)) = lower(trim('jmolle77@gmail.com'));
 
 -- Full expire (blocks /app until join/claim — use only if testing that path):

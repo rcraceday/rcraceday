@@ -7,6 +7,10 @@ import {
   uploadClubAsset,
 } from "@/app/lib/clubAssetStorage";
 import { DEFAULT_MEMBERSHIP_TYPE_SEEDS } from "@/app/lib/membershipClubLimits";
+import {
+  DEFAULT_MEMBERSHIP_RENEWAL_SETTINGS,
+  mergeMembershipRenewalSettings,
+} from "@/app/lib/membershipRenewalTerms";
 import { normalizeMembershipProductType } from "@/app/pages/profile/householdDriverLimits";
 import CMSButton from "@cms/CMSButton";
 import CMSInput from "@cms/CMSInput";
@@ -139,6 +143,61 @@ function durationKey(product) {
   return `${duration}:${period}`;
 }
 
+function renewalFormFromClub(club) {
+  const merged = mergeMembershipRenewalSettings(club?.membership_renewal_settings);
+  return JSON.parse(JSON.stringify(merged));
+}
+
+function MonthDayFields({ label, value, onChange }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 120 }}>
+      <span style={{ fontSize: 12, fontWeight: 600, color: "#6B7280" }}>{label}</span>
+      <div style={{ display: "flex", gap: 8 }}>
+        <CMSInput
+          label="Month"
+          type="number"
+          value={String(value?.month ?? "")}
+          onChange={(v) => onChange({ ...value, month: Number(v) })}
+        />
+        <CMSInput
+          label="Day"
+          type="number"
+          value={String(value?.day ?? "")}
+          onChange={(v) => onChange({ ...value, day: Number(v) })}
+        />
+      </div>
+    </div>
+  );
+}
+
+function TermRenewalEditor({ title, hint, cfg, onChange }) {
+  return (
+    <div style={styles.group}>
+      <div>
+        <p style={styles.groupLabel}>{title}</p>
+        <p style={styles.groupHint}>{hint}</p>
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 16 }}>
+        <MonthDayFields
+          label="Renewals open"
+          value={cfg.renew_open}
+          onChange={(renew_open) => onChange({ ...cfg, renew_open })}
+        />
+        <MonthDayFields
+          label="Term starts"
+          value={cfg.term_start}
+          onChange={(term_start) => onChange({ ...cfg, term_start })}
+        />
+        <MonthDayFields
+          label="Term ends"
+          value={cfg.term_end}
+          onChange={(term_end) => onChange({ ...cfg, term_end })}
+        />
+      </div>
+    </div>
+  );
+}
+
 function durationLabel(product) {
   const key = durationKey(product);
   return DURATION_PRESETS.find((p) => `${p.duration}:${p.period}` === key)?.label
@@ -174,6 +233,9 @@ export default function MembershipSettingsCard({ club }) {
     max_juniors: 2,
     membership_join_enabled: true,
   });
+  const [renewalForm, setRenewalForm] = useState(() =>
+    JSON.parse(JSON.stringify(DEFAULT_MEMBERSHIP_RENEWAL_SETTINGS))
+  );
   const [typeRows, setTypeRows] = useState([]);
   const [products, setProducts] = useState([]);
 
@@ -224,6 +286,7 @@ export default function MembershipSettingsCard({ club }) {
       max_juniors: club.max_juniors ?? 2,
       membership_join_enabled: club.membership_join_enabled !== false,
     });
+    setRenewalForm(renewalFormFromClub(club));
 
     let types = typesRes.data || [];
     if (types.length === 0) {
@@ -237,7 +300,14 @@ export default function MembershipSettingsCard({ club }) {
     setTypeRows(types);
     setProducts(productsRes.data || []);
     setLoading(false);
-  }, [club?.id, club?.member_badge_url, club?.max_adults, club?.max_juniors, club?.membership_join_enabled]);
+  }, [
+    club?.id,
+    club?.member_badge_url,
+    club?.max_adults,
+    club?.max_juniors,
+    club?.membership_join_enabled,
+    club?.membership_renewal_settings,
+  ]);
 
   useEffect(() => {
     loadAll();
@@ -338,6 +408,7 @@ export default function MembershipSettingsCard({ club }) {
           max_adults: Number(clubForm.max_adults) || 0,
           max_juniors: Number(clubForm.max_juniors) || 0,
           membership_join_enabled: clubForm.membership_join_enabled,
+          membership_renewal_settings: mergeMembershipRenewalSettings(renewalForm),
         })
         .eq("id", club.id);
 
@@ -436,6 +507,35 @@ export default function MembershipSettingsCard({ club }) {
     <div style={styles.stack}>
       {error && <div style={bannerStyle("error")}>{error}</div>}
       {status && <div style={bannerStyle("success")}>{status}</div>}
+
+      <CMSCard title="Renewal windows">
+        <div style={styles.cardInner}>
+          <p style={styles.groupHint}>
+            Members can renew into the <strong>next</strong> term while the window is open.
+            Reminders use each household&apos;s current term end date (full year or half-year).
+            Defaults: full year opens 1 Nov for following Jan–Dec; Jan–Jun opens 1 May; Jul–Dec
+            opens 1 Nov.
+          </p>
+          <TermRenewalEditor
+            title="Full year"
+            hint="Calendar-year membership products."
+            cfg={renewalForm.full}
+            onChange={(full) => setRenewalForm((prev) => ({ ...prev, full }))}
+          />
+          <TermRenewalEditor
+            title="Half year (Jan–Jun)"
+            hint="Warns before June; renew targets the next term for the product they choose."
+            cfg={renewalForm.half_h1}
+            onChange={(half_h1) => setRenewalForm((prev) => ({ ...prev, half_h1 }))}
+          />
+          <TermRenewalEditor
+            title="Half year (Jul–Dec)"
+            hint="Warns before December; aligns with mid-year joiners."
+            cfg={renewalForm.half_h2}
+            onChange={(half_h2) => setRenewalForm((prev) => ({ ...prev, half_h2 }))}
+          />
+        </div>
+      </CMSCard>
 
       <CMSCard titleKey="admin.membership.club">
         <div style={styles.cardInner}>

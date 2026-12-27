@@ -14,17 +14,21 @@ import PageTitle from "@/components/ui/PageTitle";
 import { useTranslation } from "@/app/i18n/I18nContext";
 
 import { supabase } from "@/supabaseClient";
-import { applyMembership } from "@/app/api/membership/membershipAPI";
+import { applyMembership, activateHouseholdMembershipFromProduct } from "@/app/api/membership/membershipAPI";
+import { redirectToMembershipCheckoutIfPaid } from "@/app/lib/membershipCheckout";
 import {
-  getPaymentSettings,
-  stripeConnectReady,
-} from "@/app/lib/clubPaymentSettings";
-import { createMembershipCheckout } from "@/app/lib/membershipCheckout";
+  computePurchasedTermDates,
+  formatTermRange,
+  isMembershipRenewalOpen,
+  mergeMembershipRenewalSettings,
+} from "@/app/lib/membershipRenewalTerms";
+import { useAuth } from "@/app/providers/AuthProvider";
 
 export default function RenewMembership() {
   const { clubSlug } = useParams();
   const navigate = useNavigate();
   const { club } = useClub();
+  const { user } = useAuth();
   const { membership, refreshMembership } = useMembership();
   const { palette } = useTheme();
   const { t } = useTranslation();
@@ -86,7 +90,21 @@ export default function RenewMembership() {
   }, {});
 
   const isLifeMember = membership?.is_life_member === true;
-  const paymentSettings = getPaymentSettings(club);
+  const renewalSettings = mergeMembershipRenewalSettings(club?.membership_renewal_settings);
+
+  const selectedTermPreview =
+    selectedProduct && membership
+      ? computePurchasedTermDates(selectedProduct, renewalSettings, {
+          currentEndDate: membership.end_date,
+          action: "renew",
+        })
+      : null;
+
+  const renewalWindowOpen =
+    Boolean(membership?.end_date) &&
+    products.some((product) =>
+      isMembershipRenewalOpen(renewalSettings, product, new Date(), membership.end_date)
+    );
 
   /* ------------------------------------------------------------
      HANDLE RENEW
@@ -94,6 +112,17 @@ export default function RenewMembership() {
   const handleRenew = async ({ skipPayment = false } = {}) => {
     if (!skipPayment && !selectedProduct) {
       setError("Please select a membership option.");
+      return;
+    }
+
+    if (
+      !skipPayment &&
+      selectedProduct &&
+      !isMembershipRenewalOpen(renewalSettings, selectedProduct, new Date(), membership?.end_date)
+    ) {
+      setError(
+        "Renewals for this term are not open yet. You will be notified when the club opens the next renewal window."
+      );
       return;
     }
 
@@ -119,13 +148,13 @@ export default function RenewMembership() {
     }
 
     const price = Number(selectedProduct.price || 0);
-    if (
-      price > 0.005 &&
-      stripeConnectReady(club, paymentSettings) &&
-      membership?.id &&
-      club?.id
-    ) {
-      const { data, error: checkoutError } = await createMembershipCheckout(supabase, {
+    if (price > 0.005) {
+      if (!membership?.id || !club?.id) {
+        setProcessing(false);
+        setError("Membership or club could not be loaded. Refresh and try again.");
+        return;
+      }
+      const checkout = await redirectToMembershipCheckoutIfPaid(supabase, price, {
         clubId: club.id,
         groupId: membership.id,
         membershipId: membership.id,
@@ -135,31 +164,39 @@ export default function RenewMembership() {
         currency: "aud",
       });
       setProcessing(false);
-      if (checkoutError) {
-        setError(checkoutError.message || "Unable to start checkout.");
+      if (checkout.redirected) return;
+      if (!checkout.skipped && checkout.error) {
+        setError(checkout.error);
         return;
       }
-      if (data?.redirectUrl) {
-        window.location.href = data.redirectUrl;
-        return;
-      }
-      setError("Checkout did not return a payment URL.");
-      return;
     }
 
-    const { error } = await applyMembership({
+    const rpcResult = await applyMembership({
       action: "renew",
       membership_id: membership.id,
       membership_product_id: selectedProduct.id,
       club_slug: clubSlug,
     });
 
-    if (error) {
+    if (rpcResult.error) {
       setError("Something went wrong renewing your membership.");
       setProcessing(false);
       return;
     }
 
+    if (user?.id && membership?.id && club?.id) {
+      await activateHouseholdMembershipFromProduct({
+        membership_id: membership.id,
+        club_id: club.id,
+        user_id: user.id,
+        product: selectedProduct,
+        membership_renewal_settings: renewalSettings,
+        current_end_date: membership.end_date,
+        action: "renew",
+      });
+    }
+
+    setProcessing(false);
     await refreshMembership();
     navigate(`/${clubSlug}/app/membership`, { replace: true });
   };
@@ -201,6 +238,13 @@ export default function RenewMembership() {
           {/* BODY */}
           <div className="p-6 space-y-6">
 
+            {!loading && membership?.end_date && !renewalWindowOpen && !isLifeMember && (
+              <p className="text-sm text-text-muted m-0">
+                Renewals for your current term are not open yet. The club will notify you when
+                the next renewal window opens.
+              </p>
+            )}
+
             {/* LOADING */}
             {loading && (
               <p className="text-sm text-text-muted">Loading membership options…</p>
@@ -221,12 +265,20 @@ export default function RenewMembership() {
                     <div className="space-y-3">
                       {productsByType[type].map((product) => {
                         const isSelected = selectedProduct?.id === product.id;
+                        const productRenewOpen = isMembershipRenewalOpen(
+                          renewalSettings,
+                          product,
+                          new Date(),
+                          membership?.end_date
+                        );
 
                         return (
                           <button
                             key={product.id}
-                            onClick={() => setSelectedProduct(product)}
-                            className="w-full text-left rounded-md px-5 py-4 transition"
+                            type="button"
+                            disabled={!productRenewOpen && !isLifeMember}
+                            onClick={() => productRenewOpen && setSelectedProduct(product)}
+                            className="w-full text-left rounded-md px-5 py-4 transition disabled:opacity-50 disabled:cursor-not-allowed"
                             style={{
                               background: "#FFFFFF",
                               border: `2px solid ${
@@ -260,6 +312,19 @@ export default function RenewMembership() {
 
             {error && <p className="text-sm text-red-500">{error}</p>}
 
+            {selectedTermPreview && (
+              <p className="text-sm text-text-muted m-0">
+                Renews for{" "}
+                <strong>
+                  {formatTermRange(
+                    selectedTermPreview.start_date,
+                    selectedTermPreview.end_date
+                  )}
+                </strong>
+                .
+              </p>
+            )}
+
             {isLifeMember && (
               <p className="text-sm text-text-muted">
                 You are a life member, so renewal is optional and there is no
@@ -281,7 +346,18 @@ export default function RenewMembership() {
               )}
               <Button
                 className="w-auto px-5 py-2"
-                disabled={!selectedProduct || processing}
+                disabled={
+                  !selectedProduct ||
+                  processing ||
+                  (!isLifeMember &&
+                    selectedProduct &&
+                    !isMembershipRenewalOpen(
+                      renewalSettings,
+                      selectedProduct,
+                      new Date(),
+                      membership?.end_date
+                    ))
+                }
                 onClick={() => handleRenew()}
               >
                 {processing ? "Processing…" : isLifeMember ? "Pay to renew" : "Renew Membership"}

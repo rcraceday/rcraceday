@@ -1,5 +1,6 @@
 import { supabase } from "@/supabaseClient";
 import { normalizeMembershipProductType } from "@/app/pages/profile/householdDriverLimits";
+import { computePurchasedTermDates } from "@/app/lib/membershipRenewalTerms";
 
 /**
  * Unified membership action API
@@ -48,6 +49,9 @@ export async function activateHouseholdMembershipFromProduct({
   club_id,
   user_id,
   product,
+  membership_renewal_settings = null,
+  current_end_date = null,
+  action = "renew",
 }) {
   if (!membership_id || !club_id || !user_id || !product?.id) {
     return {
@@ -70,6 +74,13 @@ export async function activateHouseholdMembershipFromProduct({
   };
   if (product.duration) patch.duration = product.duration;
   if (product.period) patch.period = product.period;
+
+  const termDates = computePurchasedTermDates(product, membership_renewal_settings, {
+    currentEndDate: current_end_date,
+    action,
+  });
+  patch.start_date = termDates.start_date;
+  patch.end_date = termDates.end_date;
 
   try {
     const { data, error } = await supabase

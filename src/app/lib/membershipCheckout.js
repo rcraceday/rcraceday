@@ -71,6 +71,35 @@ export async function createMembershipCheckout(supabase, payload) {
   });
 }
 
+/**
+ * For paid membership products, always use Stripe Checkout (server validates Connect).
+ * Avoids skipping payment when the club row omits connect fields on the client.
+ */
+export async function redirectToMembershipCheckoutIfPaid(supabase, amountDue, checkoutPayload) {
+  const price = Number(amountDue || 0);
+  if (price <= 0.005) {
+    return { skipped: true };
+  }
+
+  const { data, error } = await createMembershipCheckout(supabase, checkoutPayload);
+  if (error) {
+    return {
+      skipped: false,
+      error: error.message || "Unable to start checkout.",
+    };
+  }
+  const redirectUrl =
+    typeof data?.redirectUrl === "string" ? data.redirectUrl.trim() : "";
+  if (!redirectUrl) {
+    return {
+      skipped: false,
+      error: "Checkout did not return a payment URL.",
+    };
+  }
+  window.location.href = redirectUrl;
+  return { skipped: false, redirected: true };
+}
+
 export async function fetchMembershipCheckoutStatus(supabase, checkoutId) {
   if (!checkoutId) return { status: null, error: null };
   const { data, error } = await supabase

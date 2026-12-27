@@ -2,6 +2,11 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { sendWebPushToUsers } from "./web_push.ts";
+import {
+  inferProductFromMembership,
+  isMembershipRenewalOpen,
+  mergeMembershipRenewalSettings,
+} from "./membershipRenewalTerms.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -788,7 +793,7 @@ serve(async (req) => {
       let renewalQuery = supabase
         .from("household_memberships")
         .select(
-          "id, club_id, user_id, email, end_date, status, membership_type, is_life_member, notification_preferences, membership_renewal_notified, primary_first_name, primary_last_name"
+          "id, club_id, user_id, email, start_date, end_date, duration, period, status, membership_type, is_life_member, notification_preferences, membership_renewal_notified, primary_first_name, primary_last_name"
         )
         .not("user_id", "is", null)
         .neq("membership_type", "non_member")
@@ -807,24 +812,56 @@ serve(async (req) => {
       if (renewalError) {
         console.error("membership renewal query", renewalError);
       } else {
+        const renewalSettingsByClub = new Map<
+          string,
+          { slug: string; name: string; settings: ReturnType<typeof mergeMembershipRenewalSettings> }
+        >();
+
         for (const membership of renewalRows || []) {
+          const days = daysUntilEndDate(membership.end_date) ?? 0;
+          let clubSlug = "";
+          let clubName = "Club";
+          let clubRenewalSettings = mergeMembershipRenewalSettings(null);
+
+          if (membership.club_id) {
+            let cached = renewalSettingsByClub.get(membership.club_id);
+            if (!cached) {
+              const { data: clubRow } = await supabase
+                .from("clubs")
+                .select("slug, name, membership_renewal_settings")
+                .eq("id", membership.club_id)
+                .maybeSingle();
+              cached = {
+                slug: clubRow?.slug ? String(clubRow.slug) : "",
+                name: htmlToPlainText(clubRow?.name) || "Club",
+                settings: mergeMembershipRenewalSettings(clubRow?.membership_renewal_settings),
+              };
+              renewalSettingsByClub.set(membership.club_id, cached);
+            }
+            clubSlug = cached.slug;
+            clubName = cached.name;
+            clubRenewalSettings = cached.settings;
+          }
+
           let kind = pickRenewalAlert(membership);
           if (forceResend && membershipIdFilter) {
             kind = renewalAlertForForce(membership) ?? kind ?? "expiring_7";
           }
           if (!kind) continue;
 
-          const days = daysUntilEndDate(membership.end_date) ?? 0;
-          let clubSlug = "";
-          let clubName = "Club";
-          if (membership.club_id) {
-            const { data: clubRow } = await supabase
-              .from("clubs")
-              .select("slug, name")
-              .eq("id", membership.club_id)
-              .maybeSingle();
-            clubSlug = clubRow?.slug ? String(clubRow.slug) : "";
-            clubName = htmlToPlainText(clubRow?.name) || clubName;
+          /* MEMBERSHIP_RENEWAL_WINDOWS */
+          if (kind !== "expired") {
+            const inferredProduct = inferProductFromMembership(membership, clubRenewalSettings);
+            if (
+              !isMembershipRenewalOpen(
+                clubRenewalSettings,
+                inferredProduct,
+                new Date(),
+                membership.end_date
+              )
+            ) {
+              continue;
+            }
           }
           if (!clubSlug) {
             console.error("membership renewal: missing club slug", membership.id, membership.club_id);

@@ -21,11 +21,7 @@ import { useTranslation } from "@/app/i18n/I18nContext";
 
 import { supabase } from "@/supabaseClient";
 import { applyMembershipJoinAndActivate } from "@/app/api/membership/membershipAPI";
-import {
-  getPaymentSettings,
-  stripeConnectReady,
-} from "@/app/lib/clubPaymentSettings";
-import { createMembershipCheckout } from "@/app/lib/membershipCheckout";
+import { redirectToMembershipCheckoutIfPaid } from "@/app/lib/membershipCheckout";
 
 export default function JoinMembership() {
   const { clubSlug } = useParams();
@@ -132,8 +128,6 @@ export default function JoinMembership() {
   /* ------------------------------------------------------------
      HANDLE JOIN
   ------------------------------------------------------------ */
-  const paymentSettings = getPaymentSettings(club);
-
   const handleJoin = async () => {
     if (!selectedEligibleProduct) {
       setError("Please select a membership option.");
@@ -144,13 +138,13 @@ export default function JoinMembership() {
     setError("");
 
     const price = Number(selectedEligibleProduct.price || 0);
-    if (
-      price > 0.005 &&
-      stripeConnectReady(club, paymentSettings) &&
-      membership?.id &&
-      club?.id
-    ) {
-      const { data, error: checkoutError } = await createMembershipCheckout(supabase, {
+    if (price > 0.005) {
+      if (!membership?.id || !club?.id) {
+        setProcessing(false);
+        setError("Membership or club could not be loaded. Refresh and try again.");
+        return;
+      }
+      const checkout = await redirectToMembershipCheckoutIfPaid(supabase, price, {
         clubId: club.id,
         groupId: membership.id,
         membershipId: membership.id,
@@ -160,16 +154,11 @@ export default function JoinMembership() {
         currency: "aud",
       });
       setProcessing(false);
-      if (checkoutError) {
-        setError(checkoutError.message || "Unable to start checkout.");
+      if (checkout.redirected) return;
+      if (!checkout.skipped && checkout.error) {
+        setError(checkout.error);
         return;
       }
-      if (data?.redirectUrl) {
-        window.location.href = data.redirectUrl;
-        return;
-      }
-      setError("Checkout did not return a payment URL.");
-      return;
     }
 
     const { error } = await applyMembershipJoinAndActivate({

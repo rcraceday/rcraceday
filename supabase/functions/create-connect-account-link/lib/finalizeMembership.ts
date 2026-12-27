@@ -1,4 +1,5 @@
 import { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { computePurchasedTermDates } from "./membershipRenewalTerms.ts";
 
 type MembershipPayload = {
   action: "join" | "renew" | "upgrade";
@@ -49,6 +50,26 @@ export async function finalizeMembershipCheckout(
     return { ok: false, error: "Membership checkout payload is incomplete." };
   }
 
+  const { data: club, error: clubError } = await admin
+    .from("clubs")
+    .select("membership_renewal_settings")
+    .eq("id", clubId)
+    .maybeSingle();
+
+  if (clubError) {
+    return { ok: false, error: clubError.message || "Club not found." };
+  }
+
+  const { data: household, error: householdError } = await admin
+    .from("household_memberships")
+    .select("end_date")
+    .eq("id", membershipId)
+    .maybeSingle();
+
+  if (householdError) {
+    return { ok: false, error: householdError.message || "Household not found." };
+  }
+
   const { data: product, error: productError } = await admin
     .from("memberships")
     .select("id, type, duration, period, price, club_id")
@@ -73,6 +94,13 @@ export async function finalizeMembershipCheckout(
   };
   if (product.duration) patch.duration = product.duration;
   if (product.period) patch.period = product.period;
+
+  const termDates = computePurchasedTermDates(product, club?.membership_renewal_settings, {
+    currentEndDate: household?.end_date ?? null,
+    action,
+  });
+  patch.start_date = termDates.start_date;
+  patch.end_date = termDates.end_date;
 
   const { data: updated, error: updateHmError } = await admin
     .from("household_memberships")
