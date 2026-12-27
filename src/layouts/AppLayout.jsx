@@ -20,12 +20,14 @@ import {
   isMembershipAppRoute,
   isMembershipPitchDismissed,
 } from "@/app/lib/membershipPitchDismissal";
+import { isPlatformSuperuser } from "@/app/lib/adminPermissions";
 import { useEffect, useRef, useState } from "react";
 
 export default function AppLayout() {
   const { club } = useClub();
   const { user, loadingUser } = useAuth();
-  const { loadingProfile } = useProfile();
+  const { profile, loadingProfile } = useProfile();
+  const platformSuperuser = isPlatformSuperuser(profile);
   const { membership, loadingMembership } = useMembership();
   const { drivers, loadingDrivers } = useDrivers();
   const { clubSlug } = useParams();
@@ -41,7 +43,7 @@ export default function AppLayout() {
   const driverWelcomeRedirectRef = useRef("");
 
   useEffect(() => {
-    if (isAdminRoute || loadingDrivers || !clubSlug) return;
+    if (isAdminRoute || platformSuperuser || loadingDrivers || !clubSlug) return;
 
     const slug = clubSlug.replace(/^\/+|\/+$/g, "");
     const path = location.pathname.replace(/\/+$/, "") || location.pathname;
@@ -72,6 +74,7 @@ export default function AppLayout() {
     navigate(destination, { replace: true });
   }, [
     isAdminRoute,
+    platformSuperuser,
     loadingDrivers,
     clubSlug,
     location.pathname,
@@ -118,7 +121,7 @@ export default function AppLayout() {
   const loading =
     loadingUser ||
     loadingProfile ||
-    loadingMembership ||
+    (!platformSuperuser && loadingMembership) ||
     !club;
 
   if (!loadingUser && club && !user) {

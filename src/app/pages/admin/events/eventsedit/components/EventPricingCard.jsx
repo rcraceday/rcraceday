@@ -4,6 +4,7 @@ import CMSInput from "@cms/CMSInput";
 import CMSToggle from "@cms/CMSToggle";
 import { cmsLayout } from "@cms/layout";
 import { useTranslation } from "@/app/i18n/I18nContext";
+import { isPricingFreeEntry } from "@app/pages/admin/events/eventDefaults";
 
 const MEMBERSHIP_KEYS = [
   { key: "member", label: "Member Price" },
@@ -17,44 +18,60 @@ function priceCellValue(value) {
 
 function parsePriceInput(raw) {
   if (raw === "" || raw == null) return null;
-  return Math.max(0, Number(raw));
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return null;
+  return Math.max(0, num);
 }
 
 export default function EventPricingCard({ event, onChange }) {
   const { t } = useTranslation();
   const pricing = event.pricing || {};
+  const pricingRef = useRef(pricing);
+  pricingRef.current = pricing;
   const stashedGlobalRef = useRef(null);
+  const isFreeEntry = isPricingFreeEntry(pricing.global);
+
+  const emitPricing = (updater) => {
+    const base = pricingRef.current || {};
+    const next = updater(base);
+    pricingRef.current = next;
+    onChange?.("pricing", next);
+  };
 
   const mode = pricing.mode || "per_entry";
 
   const setMode = (newMode) => {
-    onChange("pricing", { ...pricing, mode: newMode });
+    emitPricing((p) => ({ ...p, mode: newMode }));
   };
 
   const update = (field, value) => {
-    onChange("pricing", { ...pricing, [field]: value });
+    emitPricing((p) => ({ ...p, [field]: value }));
   };
 
   const updateNested = (section, field, value) => {
-    onChange("pricing", {
-      ...pricing,
+    emitPricing((p) => ({
+      ...p,
       [section]: {
-        ...(pricing[section] || {}),
+        ...(p[section] || {}),
         [field]: value,
       },
-    });
+    }));
   };
 
   const updateClassPrice = (classId, field, value) => {
-    const cp = pricing.class_prices || {};
-    const updated = {
-      ...cp,
-      [classId]: {
-        ...(cp[classId] || {}),
-        [field]: value,
-      },
-    };
-    update("class_prices", updated);
+    emitPricing((p) => {
+      const cp = p.class_prices || {};
+      return {
+        ...p,
+        class_prices: {
+          ...cp,
+          [classId]: {
+            ...(cp[classId] || {}),
+            [field]: value,
+          },
+        },
+      };
+    });
   };
 
   const availableClasses = event.available_classes || [];
@@ -63,96 +80,111 @@ export default function EventPricingCard({ event, onChange }) {
     tier?.practice == null || tier?.practice === "" ? "" : String(tier.practice);
 
   const setTierPractice = (tierKey, raw) => {
-    const tier = pricing.tiered?.[tierKey] || {};
     const practice = parsePriceInput(raw);
-    onChange("pricing", {
-      ...pricing,
-      tiered: {
-        ...(pricing.tiered || {}),
-        [tierKey]: { ...tier, practice },
-      },
+    emitPricing((p) => {
+      const tier = p.tiered?.[tierKey] || {};
+      return {
+        ...p,
+        tiered: {
+          ...(p.tiered || {}),
+          [tierKey]: { ...tier, practice },
+        },
+      };
     });
   };
 
   const updateGlobalRacing = (membershipKey, raw) => {
-    const global = pricing.global || {};
-    onChange("pricing", {
-      ...pricing,
-      global: { ...global, [membershipKey]: parsePriceInput(raw) },
+    emitPricing((p) => {
+      const global = { ...(p.global || {}) };
+      const parsed = parsePriceInput(raw);
+      if (parsed != null) {
+        global.free = false;
+        global[membershipKey] = parsed;
+      } else {
+        global[membershipKey] = null;
+      }
+      return { ...p, global };
     });
   };
 
   const updateGlobalPractice = (membershipKey, raw) => {
-    const global = pricing.global || {};
-    const practice = { ...(global.practice || {}) };
-    practice[membershipKey] = parsePriceInput(raw);
-    onChange("pricing", {
-      ...pricing,
-      global: { ...global, practice },
+    emitPricing((p) => {
+      const global = { ...(p.global || {}) };
+      const practice = { ...(global.practice || {}) };
+      const parsed = parsePriceInput(raw);
+      practice[membershipKey] = parsed;
+      if (parsed != null) global.free = false;
+      return { ...p, global: { ...global, practice } };
     });
   };
 
   const setFreeEntry = (free) => {
-    const global = pricing.global || {};
-    if (free) {
-      stashedGlobalRef.current = {
-        member: global.member,
-        non_member: global.non_member,
-        junior: global.junior,
-        practice: { ...(global.practice || {}) },
-      };
-      onChange("pricing", {
-        ...pricing,
+    emitPricing((p) => {
+      const global = p.global || {};
+      if (free) {
+        stashedGlobalRef.current = {
+          member: global.member,
+          non_member: global.non_member,
+          junior: global.junior,
+          practice: { ...(global.practice || {}) },
+        };
+        return {
+          ...p,
+          global: {
+            ...global,
+            free: true,
+            member: null,
+            non_member: null,
+            junior: null,
+            practice: { member: null, non_member: null, junior: null },
+          },
+        };
+      }
+
+      const stashed = stashedGlobalRef.current || {};
+      return {
+        ...p,
         global: {
           ...global,
-          free: true,
-          member: null,
-          non_member: null,
-          junior: null,
-          practice: { member: null, non_member: null, junior: null },
+          free: false,
+          member: stashed.member ?? global.member ?? null,
+          non_member: stashed.non_member ?? global.non_member ?? null,
+          junior: stashed.junior ?? global.junior ?? null,
+          practice: {
+            member: stashed.practice?.member ?? global.practice?.member ?? null,
+            non_member:
+              stashed.practice?.non_member ?? global.practice?.non_member ?? null,
+            junior: stashed.practice?.junior ?? global.practice?.junior ?? null,
+          },
         },
-      });
-      return;
-    }
-
-    const stashed = stashedGlobalRef.current || {};
-    onChange("pricing", {
-      ...pricing,
-      global: {
-        ...global,
-        free: false,
-        member: stashed.member ?? global.member ?? null,
-        non_member: stashed.non_member ?? global.non_member ?? null,
-        junior: stashed.junior ?? global.junior ?? null,
-        practice: {
-          member: stashed.practice?.member ?? global.practice?.member ?? null,
-          non_member:
-            stashed.practice?.non_member ?? global.practice?.non_member ?? null,
-          junior: stashed.practice?.junior ?? global.practice?.junior ?? null,
-        },
-      },
+      };
     });
   };
 
   const updateClassPractice = (classId, membershipKey, raw) => {
-    const cp = pricing.class_prices?.[classId] || {};
-    const practice = { ...(cp.practice || {}) };
-    practice[membershipKey] = parsePriceInput(raw);
-    updateClassPrice(classId, "practice", practice);
+    const parsed = parsePriceInput(raw);
+    emitPricing((p) => {
+      const cp = p.class_prices?.[classId] || {};
+      const practice = { ...(cp.practice || {}) };
+      practice[membershipKey] = parsed;
+      const class_prices = {
+        ...(p.class_prices || {}),
+        [classId]: { ...cp, practice },
+      };
+      return { ...p, class_prices };
+    });
   };
 
-  const renderMembershipRow = ({ values, onChangeForKey, cleared }) => (
+  const renderMembershipRow = ({ values, onChangeForKey }) => (
     <div style={{ ...cmsLayout.row, width: "100%" }}>
       {MEMBERSHIP_KEYS.map(({ key, label }) => (
         <div key={key} style={{ ...cmsLayout.column, minWidth: 0 }}>
           <CMSInput
             label={label}
-            type="number"
-            value={cleared ? "" : priceCellValue(values?.[key])}
-            onChange={(v) => {
-              if (cleared) return;
-              onChangeForKey(key, v);
-            }}
+            type="text"
+            inputMode="decimal"
+            value={priceCellValue(values?.[key])}
+            onChange={(v) => onChangeForKey(key, v)}
           />
         </div>
       ))}
@@ -187,25 +219,29 @@ export default function EventPricingCard({ event, onChange }) {
           <CMSCard titleKey="admin.events.perEntryPricing">
             <CMSToggle
               labelKey="cms.freeEntry"
-              checked={pricing.global?.free || false}
+              checked={isFreeEntry}
               onChange={setFreeEntry}
             />
+            {isFreeEntry && (
+              <p style={{ color: "#6B7280", fontSize: 12, margin: 0 }}>
+                Free entry hides prices below. Turn off Free entry or type a price to charge for
+                racing.
+              </p>
+            )}
 
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <strong>Racing</strong>
               {renderMembershipRow({
-                values: pricing.global,
+                values: isFreeEntry ? {} : pricing.global,
                 onChangeForKey: updateGlobalRacing,
-                cleared: !!pricing.global?.free,
               })}
               <strong>Practice</strong>
               <div style={{ color: "#6B7280", fontSize: 12, marginTop: -4 }}>
                 Leave blank for free practice entry.
               </div>
               {renderMembershipRow({
-                values: pricing.global?.practice,
+                values: isFreeEntry ? {} : pricing.global?.practice,
                 onChangeForKey: updateGlobalPractice,
-                cleared: !!pricing.global?.free,
               })}
             </div>
 
@@ -226,12 +262,13 @@ export default function EventPricingCard({ event, onChange }) {
                 <div style={cmsLayout.column}>
                   <CMSInput
                     labelKey="cms.firstClass"
-                    type="number"
-                    value={pricing.tiered?.member?.first_class || ""}
+                    type="text"
+                    inputMode="decimal"
+                    value={priceCellValue(pricing.tiered?.member?.first_class)}
                     onChange={(v) =>
                       updateNested("tiered", "member", {
                         ...(pricing.tiered?.member || {}),
-                        first_class: Math.max(0, Number(v)),
+                        first_class: parsePriceInput(v),
                       })
                     }
                   />
@@ -240,11 +277,11 @@ export default function EventPricingCard({ event, onChange }) {
                   <CMSInput
                     labelKey="cms.additionalClasses"
                     type="number"
-                    value={pricing.tiered?.member?.additional_class || ""}
+                    value={priceCellValue(pricing.tiered?.member?.additional_class)}
                     onChange={(v) =>
                       updateNested("tiered", "member", {
                         ...(pricing.tiered?.member || {}),
-                        additional_class: Math.max(0, Number(v)),
+                        additional_class: parsePriceInput(v),
                       })
                     }
                   />
@@ -266,11 +303,11 @@ export default function EventPricingCard({ event, onChange }) {
                   <CMSInput
                     labelKey="cms.firstClass"
                     type="number"
-                    value={pricing.tiered?.non_member?.first_class || ""}
+                    value={priceCellValue(pricing.tiered?.non_member?.first_class)}
                     onChange={(v) =>
                       updateNested("tiered", "non_member", {
                         ...(pricing.tiered?.non_member || {}),
-                        first_class: Math.max(0, Number(v)),
+                        first_class: parsePriceInput(v),
                       })
                     }
                   />
@@ -279,11 +316,11 @@ export default function EventPricingCard({ event, onChange }) {
                   <CMSInput
                     labelKey="cms.additionalClasses"
                     type="number"
-                    value={pricing.tiered?.non_member?.additional_class || ""}
+                    value={priceCellValue(pricing.tiered?.non_member?.additional_class)}
                     onChange={(v) =>
                       updateNested("tiered", "non_member", {
                         ...(pricing.tiered?.non_member || {}),
-                        additional_class: Math.max(0, Number(v)),
+                        additional_class: parsePriceInput(v),
                       })
                     }
                   />
@@ -305,11 +342,11 @@ export default function EventPricingCard({ event, onChange }) {
                   <CMSInput
                     labelKey="cms.firstClass"
                     type="number"
-                    value={pricing.tiered?.junior?.first_class || ""}
+                    value={priceCellValue(pricing.tiered?.junior?.first_class)}
                     onChange={(v) =>
                       updateNested("tiered", "junior", {
                         ...(pricing.tiered?.junior || {}),
-                        first_class: Math.max(0, Number(v)),
+                        first_class: parsePriceInput(v),
                       })
                     }
                   />
@@ -318,11 +355,11 @@ export default function EventPricingCard({ event, onChange }) {
                   <CMSInput
                     labelKey="cms.additionalClasses"
                     type="number"
-                    value={pricing.tiered?.junior?.additional_class || ""}
+                    value={priceCellValue(pricing.tiered?.junior?.additional_class)}
                     onChange={(v) =>
                       updateNested("tiered", "junior", {
                         ...(pricing.tiered?.junior || {}),
-                        additional_class: Math.max(0, Number(v)),
+                        additional_class: parsePriceInput(v),
                       })
                     }
                   />
@@ -405,8 +442,8 @@ export default function EventPricingCard({ event, onChange }) {
             <CMSInput
               labelKey="cms.lateFee"
               type="number"
-              value={pricing.late_fee || ""}
-              onChange={(v) => update("late_fee", Math.max(0, Number(v)))}
+              value={priceCellValue(pricing.late_fee)}
+              onChange={(v) => update("late_fee", parsePriceInput(v))}
             />
           </CMSCard>
         )}

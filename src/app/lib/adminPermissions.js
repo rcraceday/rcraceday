@@ -1,3 +1,5 @@
+import { isPlatformStaffAdminActive } from "@/app/lib/platformStaffAdmin";
+
 export const ADMIN_PERMISSION_KEYS = [
   "events",
   "nominations",
@@ -65,8 +67,14 @@ export function normalizeAdminPermissions(raw) {
   return base;
 }
 
+/** RCRaceday staff — full admin at every club (not club-scoped). Club admins use club_admin_grants only. */
+export function isPlatformSuperuser(profile) {
+  return (profile?.role || "").toLowerCase() === "superuser";
+}
+
+/** @deprecated Use {@link isPlatformSuperuser} */
 export function isFullProfileAdmin(profile) {
-  return (profile?.role || "").toLowerCase() === "admin";
+  return isPlatformSuperuser(profile);
 }
 
 export function permissionsFromPreset(presetId) {
@@ -91,24 +99,28 @@ export function hasAnyPermission(permissions) {
   return ADMIN_PERMISSION_KEYS.some((key) => normalized[key]);
 }
 
-export function hasAdminPermission(profile, permissions, key) {
-  if (isFullProfileAdmin(profile)) return true;
+export function hasAdminPermission(profile, permissions, key, club = null) {
+  if (isPlatformSuperuser(profile)) {
+    return isPlatformStaffAdminActive(club);
+  }
   const normalized = normalizeAdminPermissions(permissions);
   return normalized[key] === true;
 }
 
-export function hasAnyAdminAccess(profile, permissions) {
-  if (isFullProfileAdmin(profile)) return true;
+export function hasAnyAdminAccess(profile, permissions, club = null) {
+  if (isPlatformSuperuser(profile)) {
+    return isPlatformStaffAdminActive(club);
+  }
   return hasAnyPermission(permissions);
 }
 
-export function canManageAdminUsers(profile, permissions) {
-  return hasAdminPermission(profile, permissions, "settings");
+export function canManageAdminUsers(profile, permissions, club = null) {
+  return hasAdminPermission(profile, permissions, "settings", club);
 }
 
 /** Who may add/remove club admins from Membership or Settings (server enforces the same rules). */
-export function resolveClubAdminManagement(profile, permissions) {
-  if (isFullProfileAdmin(profile)) {
+export function resolveClubAdminManagement(profile, permissions, club = null) {
+  if (isPlatformSuperuser(profile) && isPlatformStaffAdminActive(club)) {
     return { canManage: true, limited: false };
   }
   const normalized = normalizeAdminPermissions(permissions);
@@ -123,7 +135,6 @@ export function resolveClubAdminManagement(profile, permissions) {
 
 export function targetHasProtectedClubAdmin(row) {
   if (!row) return false;
-  if (row.legacyFullAdmin) return true;
   return normalizeAdminPermissions(row.permissions).settings === true;
 }
 
@@ -142,8 +153,8 @@ export function adminMenuPermissionForPath(pathSegment) {
   return map[pathSegment] || null;
 }
 
-export function filterAdminMenuItems(items, profile, permissions) {
-  if (isFullProfileAdmin(profile)) return items;
+export function filterAdminMenuItems(items, profile, permissions, club = null) {
+  if (isPlatformSuperuser(profile) && isPlatformStaffAdminActive(club)) return items;
   const normalized = normalizeAdminPermissions(permissions);
   return items.filter((item) => {
     const path = item.to || "";

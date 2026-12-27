@@ -1,5 +1,5 @@
 // src/app/pages/public/CheckEmail.jsx
-import { useOutletContext, useParams, Link } from "react-router-dom";
+import { useOutletContext, useParams } from "react-router-dom";
 import { useTranslation } from "@/app/i18n/I18nContext";
 import {
   platformSignInPath,
@@ -7,7 +7,7 @@ import {
   returnToFromSearch,
   sanitizeClubAppReturnPath,
 } from "@/app/lib/publicAuthRedirect";
-import RequestConfirmationEmailHelp from "@/app/components/auth/RequestConfirmationEmailHelp";
+import CheckEmailFollowup from "@/app/components/auth/CheckEmailFollowup";
 
 export default function CheckEmail() {
   const { club } = useOutletContext();
@@ -27,37 +27,18 @@ export default function CheckEmail() {
   const logoSrc = club?.logo_url || club?.logo || null;
 
   return (
-    <div className="public-auth">
-
-      {logoSrc && (
-        <img
-          src={logoSrc}
-          alt={club?.name}
-          className="public-auth-logo"
-        />
-      )}
+    <div className="public-auth public-auth--check-email">
+      {logoSrc ? <img src={logoSrc} alt={club?.name} className="public-auth-logo" /> : null}
 
       <h1 className="public-auth-title">{t("auth.checkEmailTitle")}</h1>
 
-      <p className="text-center text-gray-700 mb-6">
+      <p className="public-auth-lead public-auth-lead--tight">
         {t("signup.checkEmailSentTo")}
         <br />
-        <span className="font-semibold">{email}</span>
+        <span className="font-semibold text-text-base">{email}</span>
       </p>
 
-      <RequestConfirmationEmailHelp
-        email={email}
-        club={club}
-        clubSlug={clubSlug}
-        clubLogo={logoSrc || ""}
-      />
-
-      <p className="text-center mt-8 text-gray-600">
-        {t("signup.alreadyConfirmed")}{" "}
-        <Link to={signInPath} className="public-auth-link">
-          {t("auth.logIn")}
-        </Link>
-      </p>
+      <CheckEmailFollowup email={email} loginTo={signInPath} />
     </div>
   );
 }

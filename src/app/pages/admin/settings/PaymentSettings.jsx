@@ -1,37 +1,41 @@
 import { useNavigate, useParams } from "react-router-dom";
 import { useClub } from "@/app/providers/ClubProvider";
-import PageTitle from "@/components/ui/PageTitle";
-import { Cog6ToothIcon } from "@heroicons/react/24/solid";
-import useTheme from "@app/providers/useTheme";
-import BackNavButton from "@/components/ui/BackNavButton";
+import { cmsStyles } from "../cms/styles";
+import CMSButton from "@cms/CMSButton";
 import PaymentSettingsCard from "./components/PaymentSettingsCard";
-import { cmsLayout } from "@cms/layout";
 import { useTranslation } from "@/app/i18n/I18nContext";
 
 export default function PaymentSettings() {
   const { clubSlug } = useParams();
   const navigate = useNavigate();
   const { club } = useClub();
-  const { palette } = useTheme();
   const { t } = useTranslation();
-  const brand = palette?.primary || "#00438a";
 
   return (
-    <div style={{ minHeight: "100vh", background: palette?.background || "#ffffff" }}>
-      <PageTitle
-        icon={Cog6ToothIcon}
-        title={t("admin.paymentSettings.pageTitle")}
-        style={{ color: brand }}
-        actions={
-          <BackNavButton
-            label={t("admin.settings.hubTitle")}
+    <div style={cmsStyles.pageContainer}>
+      <div style={cmsStyles.pageContent}>
+        <div style={cmsStyles.sectionHeaderWithActions}>
+          <header style={cmsStyles.sectionHeader}>
+            <h1 style={cmsStyles.sectionHeaderTitle}>{t("admin.paymentSettings.pageTitle")}</h1>
+            <p style={cmsStyles.sectionHeaderSubtitle}>{t("admin.paymentSettings.connectHint")}</p>
+          </header>
+
+          <CMSButton
+            variant="secondary"
             onClick={() => navigate(`/${clubSlug}/app/admin/settings`)}
-          />
-        }
-      />
-      <main style={{ ...cmsLayout.pageContent, maxWidth: 720, margin: "0 auto", padding: "24px 16px 48px" }}>
+            style={{
+              padding: "4px 10px",
+              fontSize: "12px",
+              borderRadius: "4px",
+              flexShrink: 0,
+            }}
+          >
+            ← {t("admin.settings.hubTitle")}
+          </CMSButton>
+        </div>
+
         <PaymentSettingsCard club={club} />
-      </main>
+      </div>
     </div>
   );
 }

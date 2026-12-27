@@ -157,13 +157,21 @@ export default function EventBasicsCard({
             is_practice: !!first.is_practice,
           };
 
+          const dayRow =
+            firstDate || first.gates_open_at
+              ? timedDay
+              : {
+                  ...timedDay,
+                  date: "",
+                };
+
           if (!checked) {
             onChange("event_date", firstDate);
-            onChange("days", firstDate || first.gates_open_at ? [timedDay] : []);
+            onChange("days", [dayRow]);
             onChange("class_limit_scope", "per_event");
             onChange("class_limit_per_day", null);
           } else {
-            onChange("days", firstDate || first.gates_open_at ? [timedDay] : []);
+            onChange("days", [dayRow]);
           }
         }}
       />

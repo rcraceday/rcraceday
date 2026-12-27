@@ -25,6 +25,7 @@ import {
   setPrimaryClubSlugInStorage,
 } from "@/app/lib/primaryClub";
 import { userBelongsToClub } from "@/app/providers/ClubProvider";
+import { userBypassesClubMembership } from "@/app/lib/platformStaffClubAccess";
 import { reconcileClubAccess } from "@/app/lib/reconcileClubAccess";
 import { platformAuthEmailRegistered } from "@/app/lib/platformAuthEmail";
 import {
@@ -37,7 +38,7 @@ import {
 
 import rcracedayLogo from "@/assets/rcraceday_logo.png";
 import Footer from "@/components/ui/Footer";
-import RequestConfirmationEmailHelp from "@/app/components/auth/RequestConfirmationEmailHelp";
+import CheckEmailFollowup from "@/app/components/auth/CheckEmailFollowup";
 
 const PLATFORM_BRAND = "#ce0202";
 
@@ -145,6 +146,29 @@ export default function PlatformHome() {
     setSearchParams({}, { replace: true });
     navigate(destination, { replace: true });
   }, [loadingUser, user, returnToParam, navigate, setSearchParams]);
+
+  useEffect(() => {
+    if (loadingUser || !user?.id) return;
+    if (returnToParam || chooseClubParam) return;
+    if (authMode !== "login" && pendingEmail) return;
+    let cancelled = false;
+    (async () => {
+      if (await userBypassesClubMembership(user.id)) {
+        if (!cancelled) navigate("/platform", { replace: true });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    loadingUser,
+    user?.id,
+    returnToParam,
+    chooseClubParam,
+    authMode,
+    pendingEmail,
+    navigate,
+  ]);
 
   useEffect(() => {
     if (loadingUser || !user?.id) return;
@@ -315,6 +339,10 @@ export default function PlatformHome() {
     if (!club?.slug) return;
     if (!user) {
       navigate(platformLoginPathForClub(club.slug));
+      return;
+    }
+    if (await userBypassesClubMembership(user.id)) {
+      navigate(`/${club.slug}/app`);
       return;
     }
     const belongs = await userBelongsToClub(user.id, club.id);
@@ -608,26 +636,23 @@ export default function PlatformHome() {
             </div>
           </div>
         ) : (
-          <section className="public-auth platform-home-guest-auth platform-surface-card">
+          <section
+            className={`public-auth platform-home-guest-auth platform-surface-card${
+              authMode === "checkEmail" ? " public-auth--check-email" : ""
+            }`}
+          >
             {authMode === "checkEmail" ? (
               <>
                 <h2 className="public-auth-title">{t("auth.checkEmailTitle")}</h2>
-                <p className="public-auth-lead">
+                <p className="public-auth-lead public-auth-lead--tight">
                   {t("signup.checkEmailSentTo")}
                   <br />
                   <strong>{pendingEmail}</strong>
                 </p>
-                <p className="public-auth-lead">{t("platformHome.checkEmailLead")}</p>
-                <RequestConfirmationEmailHelp
+                <CheckEmailFollowup
                   email={pendingEmail || email}
-                  defaultFullName={fullName}
+                  onLogin={showLogin}
                 />
-                <p className="public-auth-footer">
-                  {t("signup.alreadyConfirmed")}{" "}
-                  <button type="button" className="public-auth-link" onClick={showLogin} style={styles.textLinkButton}>
-                    {t("auth.logIn")}
-                  </button>
-                </p>
               </>
             ) : authMode === "signup" ? (
               <>

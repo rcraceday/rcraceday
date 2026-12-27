@@ -8,6 +8,7 @@ import ClubMessagesNavLink from "@/components/ui/ClubMessagesNavLink";
 import { buildAdminMenuItems } from "./adminMenuItems";
 import { useTranslation } from "@/app/i18n/I18nContext";
 import { useProfile } from "@/app/providers/ProfileProvider";
+import { useClub } from "@/app/providers/ClubProvider";
 import { useAdminAccess } from "@/app/providers/AdminAccessProvider";
 import { filterAdminMenuItems } from "@/app/lib/adminPermissions";
 
@@ -15,6 +16,7 @@ export default function AdminTopBar() {
   const { clubSlug } = useParams();
   const { t } = useTranslation();
   const { profile } = useProfile();
+  const { club } = useClub();
   const { permissions } = useAdminAccess();
 
   const [adminLogo, setAdminLogo] = useState(null);
@@ -44,7 +46,8 @@ export default function AdminTopBar() {
   const adminItems = filterAdminMenuItems(
     buildAdminMenuItems({ clubSlug, t }),
     profile,
-    permissions
+    permissions,
+    club
   );
 
   return (

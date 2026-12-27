@@ -23,6 +23,10 @@ Create a .env file in the project root:
 Code
 VITE_SUPABASE_URL=your-url
 VITE_SUPABASE_ANON_KEY=your-key
+
+Optional, **local scripts only** (never `VITE_` — do not bundle in the PWA):
+
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-secret
 VITE_SITE_URL=https://rcraceday.com
 VITE_VAPID_PUBLIC_KEY=your-vapid-public-key
 These values come from your Supabase project settings. Set `VITE_SITE_URL` to your canonical production origin (no trailing slash) so password-reset and signup emails always use the same host as Supabase **Redirect URLs** (avoids `www` vs apex mismatches that drop recovery tokens).
@@ -36,6 +40,34 @@ update public.clubs set platform_subscribed = true where slug in ('chargers-rc',
 ```
 
 Admins can edit optional directory text under **Admin → Settings → Club Info**. The PWA uses `start_url` `/launch`, which opens the user’s **home club** (`profiles.primary_club_id` or `localStorage` `rcraceday.primaryClubSlug`), or `/` if none is set.
+
+### Admin types
+
+There are only two kinds of administrator:
+
+| Type | Where it lives | Scope |
+|------|----------------|--------|
+| **Club admin** | `public.club_admin_grants` | One club only (permission keys per row) |
+| **RCRaceday superuser** | `public.profiles.role = 'superuser'` | Every club; staff accounts only |
+
+Club **Admin → Settings → Users** manages club admins via grants. It never promotes `profiles.role` to superuser.
+
+**Superuser setup**
+
+1. Run `scripts/admin-two-tier-superuser.sql` once in Supabase.
+2. Run `scripts/add-profiles-role-superuser.sql` (allows `profiles.role = superuser`).
+3. Run `scripts/add-platform-staff-admin-access.sql` (club consent + 7-day staff admin window).
+4. Create or pick a staff login in **Authentication → Users**; ensure `profiles` exists.
+5. Staff account `info@rcraceday.com`: set `profiles.role = superuser` via `scripts/grant-platform-super-admin.sql`, or run `node scripts/ensure-staff-superuser.mjs` with `SUPABASE_SERVICE_ROLE_KEY` and `STAFF_INITIAL_PASSWORD` in the shell (never commit the password).
+6. Run `scripts/add-platform-staff-dashboard-rls.sql` so `/platform` can list clubs, staff, and club snapshots.
+7. If club admins appear on **Staff** or have platform-wide powers, run `scripts/backfill-club-admin-grants-from-legacy-profile-admin.sql`, then `scripts/normalize-club-admin-profile-roles.sql`, then `scripts/platform-superuser-role-only.sql`. Club admins must stay `profiles.role = member` with rows in `club_admin_grants` only.
+8. If **Admin → Settings → Users** fails to load names or permissions, run `scripts/fix-profiles-select-club-admin-grants.sql` (needed after `add-platform-staff-admin-access.sql` broke `user_is_club_admin()` for profile reads).
+
+**SQL editor note:** one-off grant backfills disable `club_admin_grants_enforce_trigger` briefly because the dashboard has no `auth.uid()`. In-app changes still go through the trigger as a signed-in settings admin.
+
+Sign in at `/` as a superuser → you are sent to **`/platform`** (RCRaceday dashboard). Open **Clubs** → **View** on a club for profile, counts, directory/Stripe/support status, and links to the member app and club admin (admin still needs the 7-day support window).
+
+Staff cannot open a club’s **Admin** until a club **Settings** admin enables access under **Admin → Settings → System** (expires after 7 days).
 
 ### Global transponders (Phase 1)
 
@@ -78,11 +110,17 @@ In Supabase **Authentication → URL configuration**:
 - `supabase functions deploy send-web-push`
 - `supabase functions deploy import-liverc-results` (requires a logged-in user; JWT is sent by the app). `supabase/config.toml` sets `verify_jwt = false` for this function (auth is enforced in the handler) so browser **OPTIONS** preflight from `localhost` is not blocked. After changing the function, redeploy — v1 returned full HTML and can trigger **Failed to fetch** in the browser; current versions return parsed JSON only.
 - `supabase functions deploy send-recovery-email --no-verify-jwt` — contact form, forgot-email, and confirmation-help mail.
-- **Nomination checkout (Phase 1):** run `scripts/add-nomination-checkout-phase1.sql`, then deploy:
+- **Stripe Connect payments:** run `scripts/add-nomination-checkout-phase1.sql` and `scripts/add-stripe-connect-payments.sql`, sync Edge sources, then deploy:
+  - `node scripts/sync-edge-functions-connect.mjs` (copies `scripts/edge-functions-connect/` → `supabase/functions/`)
   - `supabase functions deploy create-nomination-checkout`
-  - `supabase functions deploy stripe-nomination-webhook --no-verify-jwt`
+  - `supabase functions deploy create-membership-checkout`
+  - `supabase functions deploy create-connect-account-link`
+  - `supabase functions deploy get-connect-account-status`
+  - `supabase functions deploy stripe-connect-webhook --no-verify-jwt`
   - `supabase functions deploy finalize-nomination-pay-at-track`
-  - Set Edge secret `SITE_URL` (same as `VITE_SITE_URL`) for Stripe success/cancel URLs. Each club stores BYO keys under **Admin → Settings → Payments**. Register Stripe webhook `checkout.session.completed` → `/functions/v1/stripe-nomination-webhook` in that club’s Stripe dashboard.
+  - Supabase secrets: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SITE_URL` (same as `VITE_SITE_URL`), optional `PLATFORM_FEE_NOMINATION_CENTS` (default `25`, per class nomination), `PLATFORM_FEE_MEMBERSHIP_CENTS` (default `25`).
+  - Stripe Dashboard (platform): enable Connect Express; webhook → `/functions/v1/stripe-connect-webhook` for `checkout.session.completed` and `account.updated` on connected accounts.
+  - Clubs onboard under **Admin → Settings → Payments** (Connect); members pay via hosted Checkout on the connected account (club pays Stripe fees; RCRaceDay application fee per driver / per membership checkout).
 - `send-recovery-email` secrets:
   - **SMTP** (on Edge, ports **25 and 587 are blocked** — use **465** or your provider’s alternate port such as **2525** / **2587**): `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, optional `SMTP_PORT` (default `465`), `SMTP_SECURE`
   - **Resend (HTTPS)** fallback: `RESEND_API_KEY` (already used when `EMAIL_TRANSPORT=auto` and SMTP port is 587, or when SMTP send fails)

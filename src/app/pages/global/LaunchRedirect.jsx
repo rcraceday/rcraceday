@@ -6,6 +6,7 @@ import { supabase } from "@/supabaseClient";
 import { resolvePrimaryClubSlug } from "@/app/lib/primaryClub";
 import { getSkipClubSelection, markSkipRedirectPending } from "@/app/lib/platformHomePrefs";
 import { reconcileClubAccess } from "@/app/lib/reconcileClubAccess";
+import { userBypassesClubMembership } from "@/app/lib/platformStaffClubAccess";
 
 export default function LaunchRedirect() {
   const navigate = useNavigate();
@@ -21,6 +22,11 @@ export default function LaunchRedirect() {
     (async () => {
       if (!user?.id) {
         if (launchGenRef.current === gen) navigate("/", { replace: true });
+        return;
+      }
+
+      if (await userBypassesClubMembership(user.id)) {
+        if (launchGenRef.current === gen) navigate("/platform", { replace: true });
         return;
       }
       if (!getSkipClubSelection()) {

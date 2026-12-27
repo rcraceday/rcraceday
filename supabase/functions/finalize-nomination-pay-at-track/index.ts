@@ -1,39 +1,8 @@
-// Deploy: supabase functions deploy finalize-nomination-pay-at-track
+// supabase functions deploy finalize-nomination-pay-at-track
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { finalizeNominationCheckout } from "./finalizePayload.ts";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, prefer",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-
-function json(body: Record<string, unknown>, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}
-
-function adminClient() {
-  const url = Deno.env.get("SUPABASE_URL")?.trim();
-  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim();
-  if (!url || !key) throw new Error("Supabase service role is not configured.");
-  return createClient(url, key, { auth: { persistSession: false } });
-}
-
-async function requireUser(req: Request, admin: ReturnType<typeof createClient>) {
-  const auth = req.headers.get("Authorization") || "";
-  const token = auth.replace(/^Bearer\s+/i, "").trim();
-  if (!token) return { user: null, error: "Authorization required." };
-  const { data, error } = await admin.auth.getUser(token);
-  if (error || !data?.user) {
-    return { user: null, error: "Invalid or expired session." };
-  }
-  return { user: data.user, error: null };
-}
+import { json, corsHeaders } from "./lib/http.ts";
+import { adminClient, requireUser } from "./lib/supabaseAdmin.ts";
+import { finalizeNominationCheckout } from "./lib/finalizeNomination.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {

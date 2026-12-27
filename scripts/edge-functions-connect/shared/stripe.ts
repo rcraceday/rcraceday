@@ -1,0 +1,279 @@
+export function stripeSecretKey() {
+  const key = Deno.env.get("STRIPE_SECRET_KEY")?.trim();
+  if (!key) throw new Error("STRIPE_SECRET_KEY is not configured.");
+  return key;
+}
+
+export function stripeWebhookSecret() {
+  const key = Deno.env.get("STRIPE_WEBHOOK_SECRET")?.trim();
+  if (!key) throw new Error("STRIPE_WEBHOOK_SECRET is not configured.");
+  return key;
+}
+
+export async function createConnectCheckoutSession(opts: {
+  connectedAccountId: string;
+  amountCents: number;
+  applicationFeeCents: number;
+  currency: string;
+  successUrl: string;
+  cancelUrl: string;
+  metadata: Record<string, string>;
+  customerEmail?: string;
+  productName: string;
+}) {
+  const body = new URLSearchParams();
+  body.set("mode", "payment");
+  body.set("success_url", opts.successUrl);
+  body.set("cancel_url", opts.cancelUrl);
+  body.set("line_items[0][price_data][currency]", opts.currency);
+  body.set("line_items[0][price_data][unit_amount]", String(opts.amountCents));
+  body.set("line_items[0][price_data][product_data][name]", opts.productName);
+  body.set("line_items[0][quantity]", "1");
+  body.set(
+    "payment_intent_data[application_fee_amount]",
+    String(Math.max(0, opts.applicationFeeCents))
+  );
+  for (const [key, value] of Object.entries(opts.metadata)) {
+    body.set(`metadata[${key}]`, value);
+  }
+  if (opts.customerEmail) body.set("customer_email", opts.customerEmail);
+
+  const res = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${stripeSecretKey()}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Stripe-Account": opts.connectedAccountId,
+    },
+    body,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const message =
+      typeof data?.error?.message === "string"
+        ? data.error.message
+        : `Stripe error (${res.status})`;
+    throw new Error(message);
+  }
+  return data as { id: string; url: string };
+}
+
+export async function parseStripeEvent(
+  rawBody: string,
+  signature: string,
+  webhookSecret: string
+) {
+  const parts = signature.split(",").map((p) => p.trim());
+  const timestamp = parts.find((p) => p.startsWith("t="))?.slice(2);
+  const v1 = parts.find((p) => p.startsWith("v1="))?.slice(3);
+  if (!timestamp || !v1) {
+    throw new Error("Invalid Stripe signature header.");
+  }
+
+  const signedPayload = `${timestamp}.${rawBody}`;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(webhookSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(signedPayload)
+  );
+  const expected = Array.from(new Uint8Array(sig))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+
+  const constantTimeEqual = (a: string, b: string) => {
+    if (a.length !== b.length) return false;
+    let out = 0;
+    for (let i = 0; i < a.length; i++) out |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    return out === 0;
+  };
+
+  if (!constantTimeEqual(expected, v1)) {
+    throw new Error("Stripe signature verification failed.");
+  }
+
+  return JSON.parse(rawBody) as {
+    type: string;
+    account?: string;
+    data: { object: Record<string, unknown> };
+  };
+}
+
+/** Stripe Accounts v2 — required when the platform uses Managed Risk (losses_collector: stripe). */
+const STRIPE_ACCOUNTS_V2_VERSION =
+  Deno.env.get("STRIPE_ACCOUNTS_V2_VERSION")?.trim() || "2026-12-16.preview";
+
+export type ConnectAccountPrefill = {
+  country?: string;
+  contactEmail?: string;
+  displayName?: string;
+  businessUrl?: string;
+};
+
+function connectAccountPrefillPayload(prefill: ConnectAccountPrefill) {
+  const countryCode = String(prefill.country || "AU").trim().toLowerCase();
+  const payload: Record<string, unknown> = {
+    dashboard: "express",
+    identity: { country: countryCode },
+    defaults: {
+      responsibilities: {
+        fees_collector: "stripe",
+        losses_collector: "stripe",
+      },
+    },
+    configuration: {
+      merchant: {
+        capabilities: {
+          card_payments: { requested: true },
+        },
+      },
+    },
+  };
+  const email = String(prefill.contactEmail || "").trim();
+  if (email) payload.contact_email = email;
+  const displayName = String(prefill.displayName || "").trim();
+  if (displayName) payload.display_name = displayName;
+  const businessUrl = String(prefill.businessUrl || "").trim();
+  if (businessUrl) {
+    payload.profile = {
+      business_url: businessUrl,
+      doing_business_as: displayName || undefined,
+    };
+  }
+  return payload;
+}
+
+async function stripeV2AccountRequest(
+  method: "POST" | "PATCH",
+  path: string,
+  payload: Record<string, unknown>
+) {
+  const res = await fetch(`https://api.stripe.com/v2/core/accounts${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${stripeSecretKey()}`,
+      "Content-Type": "application/json",
+      "Stripe-Version": STRIPE_ACCOUNTS_V2_VERSION,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const message =
+      typeof data?.error?.message === "string"
+        ? data.error.message
+        : typeof data?.message === "string"
+          ? data.message
+          : `Stripe error (${res.status})`;
+    throw new Error(message);
+  }
+  return data as { id?: string };
+}
+
+export async function stripeCreateExpressAccount(prefill: ConnectAccountPrefill = {}) {
+  const payload = connectAccountPrefillPayload(prefill);
+
+  const data = await stripeV2AccountRequest("POST", "", payload);
+  const id = typeof data?.id === "string" ? data.id : "";
+  if (!id) throw new Error("Stripe did not return a connected account id.");
+  return { id };
+}
+
+/** Re-apply club URL/name so Stripe onboarding is not blank for clubs without their own site. */
+export async function stripePrefillConnectAccount(
+  accountId: string,
+  prefill: ConnectAccountPrefill
+) {
+  const id = String(accountId || "").trim();
+  if (!id) return;
+  const businessUrl = String(prefill.businessUrl || "").trim();
+  const displayName = String(prefill.displayName || "").trim();
+  const email = String(prefill.contactEmail || "").trim();
+  const patch: Record<string, unknown> = {};
+  if (email) patch.contact_email = email;
+  if (displayName) patch.display_name = displayName;
+  if (businessUrl || displayName) {
+    patch.profile = {
+      ...(businessUrl ? { business_url: businessUrl } : {}),
+      ...(displayName ? { doing_business_as: displayName } : {}),
+    };
+  }
+  if (!Object.keys(patch).length) return;
+  await stripeV2AccountRequest("PATCH", `/${encodeURIComponent(id)}`, patch);
+}
+
+export async function stripeCreateAccountLink(opts: {
+  accountId: string;
+  refreshUrl: string;
+  returnUrl: string;
+}) {
+  const body = new URLSearchParams();
+  body.set("account", opts.accountId);
+  body.set("refresh_url", opts.refreshUrl);
+  body.set("return_url", opts.returnUrl);
+  body.set("type", "account_onboarding");
+
+  const res = await fetch("https://api.stripe.com/v1/account_links", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${stripeSecretKey()}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const message =
+      typeof data?.error?.message === "string"
+        ? data.error.message
+        : `Stripe error (${res.status})`;
+    throw new Error(message);
+  }
+  return data as { url: string };
+}
+
+export async function stripeRetrieveAccount(accountId: string) {
+  const res = await fetch(`https://api.stripe.com/v1/accounts/${accountId}`, {
+    headers: { Authorization: `Bearer ${stripeSecretKey()}` },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const message =
+      typeof data?.error?.message === "string"
+        ? data.error.message
+        : `Stripe error (${res.status})`;
+    throw new Error(message);
+  }
+  return data as {
+    id: string;
+    charges_enabled: boolean;
+    details_submitted: boolean;
+  };
+}
+
+export async function syncClubConnectStatus(
+  admin: ReturnType<typeof import("https://esm.sh/@supabase/supabase-js@2").createClient>,
+  clubId: string,
+  accountId: string
+) {
+  const account = await stripeRetrieveAccount(accountId);
+  const completedAt =
+    account.charges_enabled && account.details_submitted
+      ? new Date().toISOString()
+      : null;
+  await admin
+    .from("clubs")
+    .update({
+      stripe_connect_charges_enabled: account.charges_enabled === true,
+      stripe_connect_details_submitted: account.details_submitted === true,
+      stripe_connect_onboarding_completed_at: completedAt,
+    })
+    .eq("id", clubId);
+  return account;
+}

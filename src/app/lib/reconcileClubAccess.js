@@ -7,6 +7,7 @@ import {
   sanitizeClubAppReturnPath,
 } from "@/app/lib/publicAuthRedirect";
 import { listHostClubDriversForMembership } from "@/app/lib/ensureHostClubVisitorDriver";
+import { bypassesClubMembership, navigateStaffClubEntry } from "@/app/lib/platformStaffClubAccess";
 
 function isVisitorMembership(membership) {
   return !membership || membership.membership_type === "non_member";
@@ -200,6 +201,17 @@ export async function reconcileClubAccess({
   if (!user?.email_confirmed_at) {
     navigate(publicCheckEmailPath(clubSlug, user?.email || "", safeReturnTo));
     return false;
+  }
+
+  const { data: staffProfile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (bypassesClubMembership(staffProfile)) {
+    navigateStaffClubEntry({ navigate, clubSlug, returnTo: safeReturnTo });
+    return true;
   }
 
   const userId = user.id;

@@ -17,9 +17,9 @@ export default function EventDefaultsSettings() {
           <div style={{ flex: 1, minWidth: 0 }}>
             <h1 style={cmsStyles.sectionHeaderTitle}>Event Defaults</h1>
             <p style={cmsStyles.sectionHeaderSubtitle}>
-              Set default timing, nominations open/close, pricing, class limits, and
-              nomination behaviour per event type and track. New events copy these values
-              when both are selected.
+              Set default timing, nominations open/close, class limits, and nomination
+              behaviour per event type and track. Default entry fees live under Settings →
+              Event pricing defaults.
             </p>
           </div>
 

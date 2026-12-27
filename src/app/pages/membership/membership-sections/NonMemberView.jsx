@@ -1,5 +1,6 @@
 // src/app/pages/membership/membership-sections/NonMemberView.jsx
 
+import { useNavigate } from "react-router-dom";
 import Button from "@/components/ui/Button";
 import { useTranslation } from "@/app/i18n/I18nContext";
 
@@ -8,6 +9,7 @@ import MembershipFeesCard from "./MembershipFeesCard";
 import RaceFeesCard from "./RaceFeesCard";
 
 export default function NonMemberView({ brand, club }) {
+  const navigate = useNavigate();
   const { t } = useTranslation();
   return (
     <main className="app-page-main flex flex-col gap-8">
@@ -24,9 +26,7 @@ export default function NonMemberView({ brand, club }) {
       {/* CTA BUTTON — updated to dynamic JoinMembership */}
       <Button
         className="self-center !py-2.5 !text-sm"
-        onClick={() =>
-          window.location.href = `/${club.slug}/app/membership/join`
-        }
+        onClick={() => navigate(`/${club.slug}/app/membership/join`)}
       >
         {t("membership.joinTitle")}
       </Button>

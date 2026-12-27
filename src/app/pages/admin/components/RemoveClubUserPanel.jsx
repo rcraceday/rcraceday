@@ -20,14 +20,14 @@ export default function RemoveClubUserPanel({ userId, accountLabel, householdEma
   const { clubSlug } = useParams();
   const navigate = useNavigate();
   const { club } = useClub();
-  const { hasPermission, isFullAdmin } = useAdminAccess();
+  const { hasPermission, isSuperuser } = useAdminAccess();
 
   const [confirmText, setConfirmText] = useState("");
   const [acknowledged, setAcknowledged] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
 
-  const canRemove = isFullAdmin || hasPermission("membership");
+  const canRemove = isSuperuser || hasPermission("membership");
 
   const confirmOk = useMemo(() => {
     const trimmed = confirmText.trim().toUpperCase();

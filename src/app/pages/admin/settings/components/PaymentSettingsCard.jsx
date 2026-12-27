@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/supabaseClient";
 import { useClub } from "@/app/providers/ClubProvider";
-import { mergePaymentSettings } from "@/app/lib/clubPaymentSettings";
+import { mergePaymentSettings, stripeConnectReady } from "@/app/lib/clubPaymentSettings";
+import {
+  createConnectAccountLink,
+  fetchConnectAccountStatus,
+} from "@/app/lib/stripeConnect";
 import CMSCard from "@cms/CMSCard";
 import CMSButton from "@cms/CMSButton";
-import CMSInput from "@cms/CMSInput";
 import CMSToggle from "@cms/CMSToggle";
 import { cmsLayout } from "@cms/layout";
 import { useTranslation } from "@/app/i18n/I18nContext";
@@ -20,14 +24,28 @@ const bannerStyle = (kind) => ({
 export default function PaymentSettingsCard({ club }) {
   const { t } = useTranslation();
   const { refreshClub } = useClub();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [publicForm, setPublicForm] = useState(() => mergePaymentSettings({}));
-  const [stripeSecret, setStripeSecret] = useState("");
-  const [stripeWebhook, setStripeWebhook] = useState("");
-  const [paypalSecret, setPaypalSecret] = useState("");
+  const [connectStatus, setConnectStatus] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [connectLoading, setConnectLoading] = useState(false);
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
   const [missingSchema, setMissingSchema] = useState(false);
+
+  const loadConnectStatus = useCallback(async () => {
+    if (!club?.id) return;
+    const { data, error: statusError } = await fetchConnectAccountStatus(supabase, {
+      clubId: club.id,
+    });
+    if (statusError) {
+      if (/stripe_connect|clubs/i.test(statusError.message || "")) {
+        setMissingSchema(true);
+      }
+      return;
+    }
+    setConnectStatus(data);
+  }, [club?.id]);
 
   useEffect(() => {
     if (!club) return;
@@ -37,28 +55,17 @@ export default function PaymentSettingsCard({ club }) {
 
   useEffect(() => {
     if (!club?.id) return;
-    let cancelled = false;
-    (async () => {
-      const { data, error: credError } = await supabase
-        .from("club_payment_credentials")
-        .select("stripe_secret_key, stripe_webhook_secret, paypal_client_secret")
-        .eq("club_id", club.id)
-        .maybeSingle();
-      if (cancelled) return;
-      if (credError) {
-        if (/club_payment_credentials|payment_settings/i.test(credError.message || "")) {
-          setMissingSchema(true);
-        }
-        return;
-      }
-      if (data?.stripe_secret_key) setStripeSecret(data.stripe_secret_key);
-      if (data?.stripe_webhook_secret) setStripeWebhook(data.stripe_webhook_secret);
-      if (data?.paypal_client_secret) setPaypalSecret(data.paypal_client_secret);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [club?.id]);
+    loadConnectStatus();
+  }, [club?.id, loadConnectStatus]);
+
+  useEffect(() => {
+    const connectReturn = searchParams.get("connect");
+    if (!connectReturn || !club?.id) return;
+    loadConnectStatus().finally(() => {
+      searchParams.delete("connect");
+      setSearchParams(searchParams, { replace: true });
+    });
+  }, [searchParams, club?.id, loadConnectStatus, setSearchParams]);
 
   const patchPublic = useCallback((key, value) => {
     setPublicForm((prev) => ({ ...prev, [key]: value }));
@@ -84,30 +91,57 @@ export default function PaymentSettingsCard({ club }) {
       return;
     }
 
-    const credPayload = {
-      club_id: club.id,
-      stripe_secret_key: stripeSecret.trim() || null,
-      stripe_webhook_secret: stripeWebhook.trim() || null,
-      paypal_client_secret: paypalSecret.trim() || null,
-      updated_at: new Date().toISOString(),
-    };
-
-    const { error: credError } = await supabase
-      .from("club_payment_credentials")
-      .upsert(credPayload, { onConflict: "club_id" });
-
-    if (credError) {
-      if (/club_payment_credentials/i.test(credError.message || "")) {
-        setMissingSchema(true);
-      }
-      setError(credError.message || t("admin.paymentSettings.saveFailed"));
-      setSaving(false);
-      return;
-    }
-
-    await refreshClub();
+    await refreshClub({ silent: true });
     setStatus(t("admin.paymentSettings.saved"));
     setSaving(false);
+  };
+
+  const handleConnectStripe = async () => {
+    if (!club?.id) return;
+    setConnectLoading(true);
+    setError(null);
+    const { data, error: linkError } = await createConnectAccountLink(supabase, {
+      clubId: club.id,
+      clubSlug: club.slug,
+    });
+    setConnectLoading(false);
+    if (linkError) {
+      setError(linkError.message || t("admin.paymentSettings.connectFailed"));
+      return;
+    }
+    const redirectUrl = typeof data?.url === "string" ? data.url.trim() : "";
+    if (!redirectUrl) {
+      setError(t("admin.paymentSettings.connectFailed"));
+      return;
+    }
+    try {
+      const parsed = new URL(redirectUrl);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        setError(t("admin.paymentSettings.connectFailed"));
+        return;
+      }
+      window.location.assign(parsed.href);
+    } catch {
+      setError(t("admin.paymentSettings.connectFailed"));
+    }
+  };
+
+  const clubForPayments =
+    club && connectStatus
+      ? {
+          ...club,
+          stripe_connect_charges_enabled: connectStatus.chargesEnabled,
+          stripe_connect_account_id:
+            connectStatus.accountId ?? club.stripe_connect_account_id,
+        }
+      : club;
+  const settingsReady = stripeConnectReady(clubForPayments, publicForm);
+
+  const connectLabel = () => {
+    if (!connectStatus?.accountId) return t("admin.paymentSettings.connectNotStarted");
+    if (connectStatus.chargesEnabled) return t("admin.paymentSettings.connectReady");
+    if (connectStatus.detailsSubmitted) return t("admin.paymentSettings.connectPending");
+    return t("admin.paymentSettings.connectIncomplete");
   };
 
   return (
@@ -117,6 +151,33 @@ export default function PaymentSettingsCard({ club }) {
       )}
       {error && <div style={bannerStyle("error")}>{error}</div>}
       {status && <div style={bannerStyle("success")}>{status}</div>}
+
+      <CMSCard titleKey="admin.paymentSettings.connectTitle">
+        <div style={cmsLayout.stackDense}>
+          <p style={cmsLayout.hint}>{t("admin.paymentSettings.connectHint")}</p>
+          <p style={cmsLayout.hint}>{t("admin.paymentSettings.connectOnboardingHint")}</p>
+          <p style={{ fontSize: 14, fontWeight: 600 }}>{connectLabel()}</p>
+          {connectStatus?.accountId && (
+            <p style={cmsLayout.hint}>
+              {t("admin.paymentSettings.connectAccountId", {
+                id: connectStatus.accountId,
+              })}
+            </p>
+          )}
+          <CMSButton onClick={handleConnectStripe} disabled={connectLoading || settingsReady}>
+            {connectLoading
+              ? t("admin.paymentSettings.connectLoading")
+              : settingsReady
+                ? t("admin.paymentSettings.connectComplete")
+                : t("admin.paymentSettings.connectButton")}
+          </CMSButton>
+          {!settingsReady && connectStatus?.accountId && (
+            <CMSButton onClick={handleConnectStripe} disabled={connectLoading}>
+              {t("admin.paymentSettings.connectContinue")}
+            </CMSButton>
+          )}
+        </div>
+      </CMSCard>
 
       <CMSCard titleKey="admin.paymentSettings.checkoutTitle">
         <div style={cmsLayout.stackDense}>
@@ -131,58 +192,18 @@ export default function PaymentSettingsCard({ club }) {
               label={t("admin.paymentSettings.stripeEnabled")}
               checked={publicForm.stripe_enabled === true}
               onChange={(checked) => patchPublic("stripe_enabled", checked)}
-            />
-            <CMSToggle
-              label={t("admin.paymentSettings.paypalEnabled")}
-              checked={publicForm.paypal_enabled === true}
-              onChange={(checked) => patchPublic("paypal_enabled", checked)}
+              disabled={!connectStatus?.chargesEnabled}
             />
           </div>
-          <CMSInput
-            label={t("admin.paymentSettings.stripePublishableKey")}
-            value={publicForm.stripe_publishable_key}
-            onChange={(value) => patchPublic("stripe_publishable_key", value)}
-            placeholder="pk_test_..."
-          />
-          <CMSInput
-            label={t("admin.paymentSettings.paypalClientId")}
-            value={publicForm.paypal_client_id}
-            onChange={(value) => patchPublic("paypal_client_id", value)}
-            placeholder={t("admin.paymentSettings.paypalClientIdPlaceholder")}
-          />
+          <p style={cmsLayout.hint}>{t("admin.paymentSettings.platformFeeHint")}</p>
         </div>
       </CMSCard>
 
-      <CMSCard titleKey="admin.paymentSettings.secretsTitle">
-        <div style={cmsLayout.stackDense}>
-          <p style={cmsLayout.hint}>{t("admin.paymentSettings.secretsHint")}</p>
-          <CMSInput
-            label={t("admin.paymentSettings.stripeSecretKey")}
-            value={stripeSecret}
-            onChange={setStripeSecret}
-            type="password"
-            placeholder="sk_test_..."
-          />
-          <CMSInput
-            label={t("admin.paymentSettings.stripeWebhookSecret")}
-            value={stripeWebhook}
-            onChange={setStripeWebhook}
-            type="password"
-            placeholder="whsec_..."
-          />
-          <CMSInput
-            label={t("admin.paymentSettings.paypalClientSecret")}
-            value={paypalSecret}
-            onChange={setPaypalSecret}
-            type="password"
-          />
-          <p style={cmsLayout.hint}>{t("admin.paymentSettings.webhookUrlHint")}</p>
-        </div>
-      </CMSCard>
-
-      <CMSButton onClick={handleSave} disabled={saving}>
-        {saving ? t("admin.paymentSettings.saving") : t("admin.paymentSettings.save")}
-      </CMSButton>
+      <div style={{ display: "flex", justifyContent: "center" }}>
+        <CMSButton onClick={handleSave} disabled={saving}>
+          {saving ? t("admin.paymentSettings.saving") : t("admin.paymentSettings.save")}
+        </CMSButton>
+      </div>
     </div>
   );
 }

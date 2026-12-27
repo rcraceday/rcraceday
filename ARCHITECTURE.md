@@ -173,6 +173,13 @@ Code
 │   PUBLIC:  ClubLayout(public) → PublicLayout → Login, Signup  │
 │   PRIVATE: ClubLayout(private) → AppLayout/AdminLayout        │
 └──────────────────────────────────────────────────────────────┘
+Admin access (two types only)
+
+- **Club admin** — `club_admin_grants` for one `club_id`. Menu and RLS use permission keys on that row. Full control at a club is the “full” preset on a grant, not a profile role change.
+- **RCRaceday superuser** — `profiles.role = 'superuser'` (staff). Set only in Supabase SQL (`scripts/grant-platform-super-admin.sql`). Admin at a club only when `clubs.platform_staff_admin_expires_at > now()` (enabled by that club under **Settings → System**, 7-day expiry). App: `isPlatformSuperuser()` + `isPlatformStaffAdminActive(club)`. Staff **do not** get `household_memberships` rows (`platformStaffClubAccess.js`, `MembershipProvider`); `ProtectedAppRoute` allows `/app` and `/app/admin` without membership.
+
+Database: `user_is_platform_staff_for_club(club_id)`, `user_has_club_admin_permission(club_id, key)`. Run `scripts/admin-two-tier-superuser.sql` then `scripts/add-platform-staff-admin-access.sql`.
+
 Deployment Safety
 This architecture will deploy cleanly because:
 

@@ -35,11 +35,7 @@ begin
     raise exception 'cannot_remove_self';
   end if;
 
-  if not (
-    public.user_is_full_club_admin()
-    or public.user_has_club_admin_permission(p_club_id, 'membership')
-    or public.user_is_club_admin()
-  ) then
+  if not public.user_has_club_admin_permission(p_club_id, 'membership') then
     raise exception 'permission_denied';
   end if;
 

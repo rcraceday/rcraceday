@@ -1,4 +1,5 @@
 import { formatEdgeFunctionInvokeError } from "@/app/lib/edgeFunctionErrors";
+import { getPublicSiteOrigin } from "@/app/lib/publicAuthRedirect";
 
 const CREATE_CHECKOUT = "create-nomination-checkout";
 const FINALIZE_PAY_AT_TRACK = "finalize-nomination-pay-at-track";
@@ -65,7 +66,10 @@ async function invokeNominationCheckout(supabase, functionName, payload) {
 }
 
 export async function createNominationCheckout(supabase, payload) {
-  return invokeNominationCheckout(supabase, CREATE_CHECKOUT, payload);
+  return invokeNominationCheckout(supabase, CREATE_CHECKOUT, {
+    ...payload,
+    siteOrigin: payload?.siteOrigin || getPublicSiteOrigin(),
+  });
 }
 
 export async function finalizePayAtTrackCheckout(supabase, { checkoutId }) {

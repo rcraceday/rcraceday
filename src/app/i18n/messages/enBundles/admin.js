@@ -415,16 +415,30 @@ export default {
       cms: "CMS Settings",
       cmsDesc: "Content and public site configuration",
       system: "System Settings",
-      systemDesc: "Platform behaviour and defaults",
+      systemDesc: "RCRaceday support access and platform behaviour",
       user: "User Settings",
       usersShort: "Users",
-      usersDesc: "Admins, roles, and permissions",
+      usersDesc: "Club admins and permissions (per club)",
       driver: "Driver Settings",
       driverDesc: "Driver rules and configuration",
       membership: "Membership Settings",
       membershipDesc: "Plans, pricing, and renewals",
       eventDefaults: "Event Defaults",
-      eventDefaultsDesc: "Default event configuration",
+      eventDefaultsDesc: "Timing, limits, and nominations defaults",
+      eventPricingDefaults: "Event pricing defaults",
+      eventPricingDefaultsDesc: "Default entry fees by event type and track",
+      eventPricingDefaultsSubtitle:
+        "Set default nomination pricing per event type and track. New events copy these fees when both are selected. You can still override pricing on each event.",
+      eventPricingDefaultsComboHint:
+        "Stored per event type and track, same as event defaults. Existing events are not changed.",
+      eventPricingDefaultsSave: "Save pricing defaults",
+      eventPricingDefaultsSaving: "Saving…",
+      eventPricingDefaultsSaved: "Pricing defaults saved.",
+      eventPricingDefaultsLoading: "Loading pricing defaults…",
+      eventPricingDefaultsNoTypes:
+        "No event types found. Add event types before setting pricing defaults.",
+      eventPricingDefaultsNoTracks:
+        "No tracks found. Add a track before setting pricing defaults.",
       tracksClasses: "Track and Class Manager",
       tracksClassesShort: "Tracks & Classes",
       tracksClassesDesc: "Track layouts and race classes",
@@ -436,6 +450,28 @@ export default {
       languages: "Languages",
       comingSoon: "Coming soon",
       comingSoonBody: "This section is not available yet. Please check back later.",
+    },
+    platformStaffAccess: {
+      cardTitle: "RCRaceday support access",
+      lead:
+        "Allow RCRaceday staff to open Admin for this club when you need troubleshooting or testing. When off, staff cannot access your admin area or admin-only member data for this club.",
+      durationHint:
+        "Each enable lasts {{days}} days, then turns off automatically. You can revoke early at any time.",
+      inactive: "Off — RCRaceday staff cannot use Admin for this club.",
+      activeUntil: "On — staff Admin access ends {{date}}.",
+      enable: "Enable for 7 days",
+      enabling: "Enabling…",
+      enabled: "Support access enabled.",
+      extend: "Extend 7 days",
+      revoke: "Turn off now",
+      revoking: "Turning off…",
+      revoked: "Support access turned off.",
+      enableFailed: "Could not enable support access.",
+      revokeFailed: "Could not turn off support access.",
+      permissionDenied: "You need Settings permission to change this.",
+      settingsOnly: "Only club administrators with Settings access can change support access.",
+      migrationHint:
+        "Run scripts/add-platform-staff-admin-access.sql in Supabase to enable this control.",
     },
     userSettings: {
       addTitle: "Add admin user",
@@ -471,10 +507,10 @@ export default {
       permissionDenied: "You do not have permission for this change.",
       notAuthenticated: "You must be signed in.",
       limitedModeHint:
-        "You can add or remove delegated admins, but not anyone with Settings access or full platform administrators.",
+        "You can add or remove club admins, but not anyone with Settings access at this club.",
       membershipSectionTitle: "Club administrators",
       membershipSectionLead:
-        "Grant admin access to members with linked accounts. Removing an admin requires confirmation; the club always keeps at least one Settings admin.",
+        "Club admins have access only at this club (via permissions below). RCRaceday staff superusers are managed separately and are not listed here.",
       accountAdminTitle: "Admin access for this account",
       accountNotAdmin: "This account does not have club admin access.",
       removeConfirmTitle: "Remove admin access?",
@@ -488,11 +524,10 @@ export default {
       migrationHint:
         "Run scripts/create-club-admin-grants.sql and scripts/club-admin-grants-guardrails.sql in Supabase to enable delegated admin permissions.",
       presetLabel: "Permission preset",
-      presetFull: "Full administrator",
+      presetFull: "Full club administrator",
       presetContent: "News & messages",
       presetEvents: "Events & championships",
       presetCustom: "Custom",
-      legacyFullBadge: "Full administrator (profile role)",
       cancel: "Cancel",
       permEvents: "Events",
       permNominations: "Nominations",
@@ -525,7 +560,7 @@ export default {
       removing: "Removing…",
       success: "User removed from this club.",
       globalAccountNote:
-        "Does not delete their RCRaceday login or data at other clubs. Global platform admins (profile role) are not changed.",
+        "Does not delete their RCRaceday login or data at other clubs. RCRaceday staff superuser accounts are not changed.",
       deviceCacheNote:
         "They stay signed in to RCRaceday (other clubs and account settings unchanged). Only this club's membership, drivers, and related data are removed. A refresh or reopen updates what they see at this club.",
       errNotAuthenticated: "You must be signed in.",
@@ -622,29 +657,34 @@ export default {
     },
     paymentSettings: {
       pageTitle: "Payment settings",
-      checkoutTitle: "Nomination checkout",
+      connectTitle: "Stripe Connect",
+      connectHint:
+        "Connect your club to Stripe so members can pay online. Card payments go to your club; RCRaceDay collects a small platform fee per checkout.",
+      connectOnboardingHint:
+        "Stripe’s form asks for business details they require for payouts (not RCRaceDay). If you don’t have a club website, we send your public RCRaceDay club page as the business URL. In test mode you can use sample addresses; live mode needs real details.",
+      connectButton: "Connect with Stripe",
+      connectContinue: "Continue Stripe setup",
+      connectLoading: "Opening Stripe…",
+      connectComplete: "Stripe connected",
+      connectFailed: "Could not start Stripe Connect.",
+      connectNotStarted: "Status: Not connected",
+      connectIncomplete: "Status: Setup incomplete — finish onboarding in Stripe",
+      connectPending: "Status: Stripe is reviewing your account",
+      connectReady: "Status: Ready to accept online payments",
+      connectAccountId: "Connected account: {{id}}",
+      checkoutTitle: "Checkout options",
       checkoutHint:
-        "Each club uses its own Stripe and PayPal accounts (BYO). Members pay the club directly.",
+        "When Stripe Connect is ready, members can pay nominations and memberships with card. Pay at track is optional.",
       allowPayAtTrack: "Allow pay at track",
-      stripeEnabled: "Enable Stripe Checkout",
-      paypalEnabled: "Enable PayPal Checkout",
-      stripePublishableKey: "Stripe publishable key",
-      paypalClientId: "PayPal client ID",
-      paypalClientIdPlaceholder: "Sandbox or live client ID",
-      secretsTitle: "API secrets (server only)",
-      secretsHint:
-        "Secrets are stored for Edge Functions only. Admins with Settings access can view and update them here.",
-      stripeSecretKey: "Stripe secret key",
-      stripeWebhookSecret: "Stripe webhook signing secret",
-      paypalClientSecret: "PayPal client secret",
-      webhookUrlHint:
-        "Stripe webhook URL: your Supabase project /functions/v1/stripe-nomination-webhook (checkout.session.completed).",
+      stripeEnabled: "Enable online card checkout",
+      platformFeeHint:
+        "Platform fee: $0.25 per class nomination (e.g. two classes for one driver = $0.50) and $0.25 per membership payment.",
       save: "Save payment settings",
       saving: "Saving…",
       saved: "Payment settings saved.",
       saveFailed: "Could not save payment settings.",
       missingSchema:
-        "Payment tables are missing. Run scripts/add-nomination-checkout-phase1.sql in Supabase.",
+        "Payment tables are missing. Run scripts/add-nomination-checkout-phase1.sql and scripts/add-stripe-connect-payments.sql in Supabase.",
     },
     driverSettings: {
       save: "Save driver settings",

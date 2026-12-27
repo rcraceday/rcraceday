@@ -15,12 +15,17 @@ import { useTranslation } from "@/app/i18n/I18nContext";
 
 import { supabase } from "@/supabaseClient";
 import { applyMembership } from "@/app/api/membership/membershipAPI";
+import {
+  getPaymentSettings,
+  stripeConnectReady,
+} from "@/app/lib/clubPaymentSettings";
+import { createMembershipCheckout } from "@/app/lib/membershipCheckout";
 
 export default function RenewMembership() {
   const { clubSlug } = useParams();
   const navigate = useNavigate();
   const { club } = useClub();
-  const { membership } = useMembership();
+  const { membership, refreshMembership } = useMembership();
   const { palette } = useTheme();
   const { t } = useTranslation();
 
@@ -81,6 +86,7 @@ export default function RenewMembership() {
   }, {});
 
   const isLifeMember = membership?.is_life_member === true;
+  const paymentSettings = getPaymentSettings(club);
 
   /* ------------------------------------------------------------
      HANDLE RENEW
@@ -107,7 +113,37 @@ export default function RenewMembership() {
         setError(updateError.message || "Could not continue as a life member.");
         return;
       }
-      navigate(`/${clubSlug}/app/membership`);
+      await refreshMembership();
+      navigate(`/${clubSlug}/app/membership`, { replace: true });
+      return;
+    }
+
+    const price = Number(selectedProduct.price || 0);
+    if (
+      price > 0.005 &&
+      stripeConnectReady(club, paymentSettings) &&
+      membership?.id &&
+      club?.id
+    ) {
+      const { data, error: checkoutError } = await createMembershipCheckout(supabase, {
+        clubId: club.id,
+        groupId: membership.id,
+        membershipId: membership.id,
+        membershipProductId: selectedProduct.id,
+        clubSlug,
+        action: "renew",
+        currency: "aud",
+      });
+      setProcessing(false);
+      if (checkoutError) {
+        setError(checkoutError.message || "Unable to start checkout.");
+        return;
+      }
+      if (data?.redirectUrl) {
+        window.location.href = data.redirectUrl;
+        return;
+      }
+      setError("Checkout did not return a payment URL.");
       return;
     }
 
@@ -124,7 +160,8 @@ export default function RenewMembership() {
       return;
     }
 
-    navigate(`/${clubSlug}/app/membership`);
+    await refreshMembership();
+    navigate(`/${clubSlug}/app/membership`, { replace: true });
   };
 
   /* ------------------------------------------------------------

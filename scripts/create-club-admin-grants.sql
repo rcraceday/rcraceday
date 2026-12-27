@@ -1,5 +1,5 @@
 -- Club-scoped admin grants with granular permissions (JSON booleans).
--- Full legacy admins: public.profiles.role = 'admin' (all permissions).
+-- RCRaceday staff superusers: profiles.role = superuser (see scripts/admin-two-tier-superuser.sql).
 -- Run in Supabase SQL editor after household_memberships exists.
 
 create table if not exists public.club_admin_grants (
@@ -18,7 +18,7 @@ create index if not exists club_admin_grants_user_id_idx
   on public.club_admin_grants (user_id);
 
 comment on table public.club_admin_grants is
-  'Delegated club admin permissions. profiles.role=admin remains full access.';
+  'Club-scoped admin permissions. Staff superusers use profiles.role, not this table.';
 
 create or replace function public.user_is_full_club_admin()
 returns boolean
@@ -31,7 +31,7 @@ as $$
     select 1
     from public.profiles p
     where p.id = auth.uid()
-      and p.role = 'admin'
+      and lower(trim(coalesce(p.role, ''))) in ('superuser', 'admin')
   );
 $$;
 

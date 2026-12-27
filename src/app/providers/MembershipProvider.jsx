@@ -11,6 +11,8 @@ import {
 import { supabase } from "@/supabaseClient";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { useClub } from "@/app/providers/ClubProvider";
+import { useProfile } from "@/app/providers/ProfileProvider";
+import { bypassesClubMembership } from "@/app/lib/platformStaffClubAccess";
 import {
   pickHouseholdMembership,
   withMembershipFlags,
@@ -29,6 +31,7 @@ export function useMembership() {
 export default function MembershipProvider({ children }) {
   const { user, loadingUser } = useAuth();
   const { club, loadingClub } = useClub();
+  const { profile, loadingProfile } = useProfile();
 
   const [membership, setMembership] = useState(null);
   const [loadingMembership, setLoadingMembership] = useState(true);
@@ -39,9 +42,15 @@ export default function MembershipProvider({ children }) {
     if (inFlightRef.current) return;
 
     // If auth or club isn't ready, do NOT flip loadingMembership repeatedly
-    if (loadingUser || loadingClub) return;
+    if (loadingUser || loadingClub || loadingProfile) return;
 
     if (!user?.id || !club?.id) {
+      setMembership(null);
+      setLoadingMembership(false);
+      return;
+    }
+
+    if (bypassesClubMembership(profile)) {
       setMembership(null);
       setLoadingMembership(false);
       return;
@@ -70,14 +79,14 @@ export default function MembershipProvider({ children }) {
       inFlightRef.current = false;
       setLoadingMembership(false);
     }
-  }, [user?.id, loadingUser, loadingClub, club?.id]);
+  }, [user?.id, loadingUser, loadingClub, loadingProfile, profile, club?.id]);
 
   useEffect(() => {
     // Only run when ALL dependencies are ready
-    if (!loadingUser && !loadingClub) {
+    if (!loadingUser && !loadingClub && !loadingProfile) {
       loadMembership();
     }
-  }, [loadingUser, loadingClub, user?.id, club?.id, loadMembership]);
+  }, [loadingUser, loadingClub, loadingProfile, user?.id, club?.id, loadMembership]);
 
   return (
     <MembershipContext.Provider

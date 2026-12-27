@@ -15,6 +15,8 @@ export default function CMSInput({
   action = null,
   maxLength,
   placeholder,
+  disabled = false,
+  inputMode,
 }) {
   const { t } = useTranslation();
   const resolvedLabel = labelKey ? t(labelKey) : label;
@@ -116,12 +118,19 @@ export default function CMSInput({
           <input
             name={name}
             type={type}
-            value={value || ""}
+            value={value ?? ""}
             onChange={handleValue}
             onInput={type === "datetime-local" || type === "date" ? handleValue : undefined}
             maxLength={maxLength}
             placeholder={placeholder}
-            style={baseInputStyle}
+            disabled={disabled}
+            inputMode={inputMode}
+            style={{
+              ...baseInputStyle,
+              ...(disabled
+                ? { backgroundColor: "#F3F4F6", cursor: "not-allowed" }
+                : {}),
+            }}
             {...focusHandlers}
           />
         )

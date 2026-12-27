@@ -62,7 +62,6 @@ import ChooseNumber from "@app/pages/profile/ChooseNumber";
 import WelcomeAddDrivers from "@app/pages/profile/WelcomeAddDrivers";
 import ClubAccessClassMap from "@app/pages/profile/ClubAccessClassMap";
 
-import DriverProvider from "@/app/providers/DriverProvider";
 import DriverProfilesAccessGate from "@/app/components/driver/DriverProfilesAccessGate";
 
 // ADMIN PAGES
@@ -107,6 +106,7 @@ import SystemSettings from "@app/pages/admin/settings/SystemSettings";
 import UserSettings from "@app/pages/admin/settings/UserSettings";
 import MembershipSettings from "@app/pages/admin/settings/MembershipSettings";
 import EventDefaultsSettings from "@app/pages/admin/settings/EventDefaultsSettings";
+import EventPricingDefaultsSettings from "@app/pages/admin/settings/EventPricingDefaultsSettings";
 import DriverSettings from "@app/pages/admin/settings/DriverSettings";
 import PaymentSettings from "@app/pages/admin/settings/PaymentSettings";
 import TracksClassesSettings from "@app/pages/admin/settings/TracksClassesSettings";
@@ -115,7 +115,16 @@ import AdminMembershipEdit from "@app/pages/admin/AdminMembershipEdit";
 import AdminDrivers from "@app/pages/admin/AdminDrivers";
 import AdminDriverEdit from "@app/pages/admin/AdminDriverEdit";
 
+import ProtectedPlatformStaffRoute from "@/app/routes/ProtectedPlatformStaffRoute";
+import PlatformStaffLayout from "@/layouts/PlatformStaffLayout";
+import PlatformStaffDashboard from "@/app/pages/platform/PlatformStaffDashboard";
+import PlatformStaffClubs from "@/app/pages/platform/PlatformStaffClubs";
+import PlatformStaffClubDetail from "@/app/pages/platform/PlatformStaffClubDetail";
+import PlatformStaffPayments from "@/app/pages/platform/PlatformStaffPayments";
+import PlatformStaffUsers from "@/app/pages/platform/PlatformStaffUsers";
+
 const RESERVED_TOP_LEVEL_SLUGS = new Set([
+  "platform",
   "find-club",
   "launch",
   "forgot-password",
@@ -307,6 +316,21 @@ export default function AppRoutes() {
         element={<PlatformResetPasswordTrailingSlashRedirect />}
       />
 
+      <Route
+        path="/platform"
+        element={
+          <ProtectedPlatformStaffRoute>
+            <PlatformStaffLayout />
+          </ProtectedPlatformStaffRoute>
+        }
+      >
+        <Route index element={<PlatformStaffDashboard />} />
+        <Route path="clubs" element={<PlatformStaffClubs />} />
+        <Route path="clubs/:clubSlug" element={<PlatformStaffClubDetail />} />
+        <Route path="payments" element={<PlatformStaffPayments />} />
+        <Route path="staff" element={<PlatformStaffUsers />} />
+      </Route>
+
       {/* PUBLIC ROUTES */}
       <Route
         path="/:clubSlug/public/*"
@@ -378,75 +402,61 @@ export default function AppRoutes() {
         <Route
           path="profile/drivers/welcome"
           element={
-            <DriverProvider>
-              <DriverProfilesAccessGate>
-                <WelcomeAddDrivers />
-              </DriverProfilesAccessGate>
-            </DriverProvider>
+            <DriverProfilesAccessGate>
+              <WelcomeAddDrivers />
+            </DriverProfilesAccessGate>
           }
         />
         <Route
           path="profile/drivers/setup"
           element={
-            <DriverProvider>
-              <DriverProfilesAccessGate>
-                <ClubAccessClassMap />
-              </DriverProfilesAccessGate>
-            </DriverProvider>
+            <DriverProfilesAccessGate>
+              <ClubAccessClassMap />
+            </DriverProfilesAccessGate>
           }
         />
         <Route
           path="profile/drivers/*"
           element={
-            <DriverProvider>
-              <DriverProfilesAccessGate>
-                <DriverManager />
-              </DriverProfilesAccessGate>
-            </DriverProvider>
+            <DriverProfilesAccessGate>
+              <DriverManager />
+            </DriverProfilesAccessGate>
           }
         />
 
         <Route
           path="profile/drivers/add"
           element={
-            <DriverProvider>
-              <DriverProfilesAccessGate>
-                <AddDriver />
-              </DriverProfilesAccessGate>
-            </DriverProvider>
+            <DriverProfilesAccessGate>
+              <AddDriver />
+            </DriverProfilesAccessGate>
           }
         />
 
         <Route
           path="profile/drivers/:id/edit"
           element={
-            <DriverProvider>
-              <DriverProfilesAccessGate>
-                <EditProfile />
-              </DriverProfilesAccessGate>
-            </DriverProvider>
+            <DriverProfilesAccessGate>
+              <EditProfile />
+            </DriverProfilesAccessGate>
           }
         />
 
         <Route
           path="profile/drivers/:id/choose-number"
           element={
-            <DriverProvider>
-              <DriverProfilesAccessGate>
-                <ChooseNumber />
-              </DriverProfilesAccessGate>
-            </DriverProvider>
+            <DriverProfilesAccessGate>
+              <ChooseNumber />
+            </DriverProfilesAccessGate>
           }
         />
 
         <Route
           path="profile/drivers/:id"
           element={
-            <DriverProvider>
-              <DriverProfilesAccessGate>
-                <DriverProfile />
-              </DriverProfilesAccessGate>
-            </DriverProvider>
+            <DriverProfilesAccessGate>
+              <DriverProfile />
+            </DriverProfilesAccessGate>
           }
         />
 
@@ -486,6 +496,10 @@ export default function AppRoutes() {
         <Route path="settings/users" element={<UserSettings />} />
         <Route path="settings/membership" element={<MembershipSettings />} />
         <Route path="settings/event-defaults" element={<EventDefaultsSettings />} />
+        <Route
+          path="settings/event-pricing-defaults"
+          element={<EventPricingDefaultsSettings />}
+        />
         <Route path="settings/driver" element={<DriverSettings />} />
         <Route path="settings/payments" element={<PaymentSettings />} />
         <Route path="settings/tracks-and-classes" element={<TracksClassesSettings />} />

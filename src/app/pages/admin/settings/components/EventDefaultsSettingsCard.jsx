@@ -6,7 +6,6 @@ import CMSInput from "@cms/CMSInput";
 import CMSToggle from "@cms/CMSToggle";
 import CMSButton from "@cms/CMSButton";
 import { cmsLayout } from "@cms/layout";
-import EventPricingCard from "@app/pages/admin/events/eventsedit/components/EventPricingCard";
 import EventTimingCard from "@app/pages/admin/events/eventsedit/components/EventTimingCard";
 import NominationsTimingDefaultsFields from "@app/pages/admin/events/eventsedit/components/NominationsTimingDefaultsFields";
 import { useTranslation } from "@/app/i18n/I18nContext";
@@ -215,7 +214,7 @@ export default function EventDefaultsSettingsCard({ club }) {
 
     if (!saved) {
       setError(
-        "Save completed but defaults were not stored. Run scripts/add-event-type-defaults.sql and confirm club admins can update club_event_types."
+        "Could not update event type defaults (no row changed). You need Settings or Events admin permission for this club. If the defaults column or RLS is missing, run scripts/add-event-type-defaults.sql and scripts/fix-club-event-types-update-rls.sql in Supabase."
       );
       return;
     }
@@ -430,12 +429,10 @@ export default function EventDefaultsSettingsCard({ club }) {
           />
         )}
         <div style={{ fontSize: "12px", color: "#6B7280" }}>
-          When late entries are allowed, set activation and close timing above. The late fee
-          amount is configured under Pricing below.
+          When late entries are allowed, set activation and close timing above. Late fee
+          amounts are under Settings → Event pricing defaults (and per-event Pricing).
         </div>
       </CMSCard>
-
-      <EventPricingCard event={eventForCards} onChange={handleFieldChange} />
 
       <div style={{ display: "flex", justifyContent: "center" }}>
         <CMSButton

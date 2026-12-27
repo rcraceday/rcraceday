@@ -160,6 +160,87 @@ a:hover {
   justify-content: center;
 }
 
+.public-auth--check-email {
+  text-align: center;
+}
+
+.public-auth-lead--tight {
+  margin-bottom: 16px;
+}
+
+.public-auth-lead--muted {
+  font-size: 14px;
+}
+
+.public-auth-check-followup {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.public-auth-check-section {
+  margin: 24px 0 8px;
+  width: 100%;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--theme-text, #1f2937);
+}
+
+.public-auth-check-actions--compact {
+  max-width: 240px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.public-auth-check-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  margin-bottom: 8px;
+}
+
+.public-auth-check-actions > button {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.public-auth-check-login {
+  display: block;
+  width: 100%;
+  text-decoration: none;
+}
+
+.public-auth-check-login button {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.platform-surface-card.public-auth--check-email {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.platform-surface-card.public-auth--check-email .public-auth-check-followup,
+.platform-surface-card.public-auth--check-email .public-auth-title,
+.platform-surface-card.public-auth--check-email .public-auth-lead {
+  width: 100%;
+}
+
+.public-auth-check-support {
+  margin-top: 20px;
+  margin-bottom: 0;
+}
+
+.public-auth-email-link {
+  font-weight: 600;
+  word-break: break-all;
+}
+
 /* ===========================
    CLUB DIRECTORY PANEL (/, /find-club shared)
    Lighter grey than original finder card.

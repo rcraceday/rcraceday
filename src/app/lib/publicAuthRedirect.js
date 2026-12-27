@@ -247,6 +247,10 @@ export function sanitizePlatformReturnPath(returnPath) {
     }
 
     const pathname = parsed.pathname.replace(/\/+$/, "") || parsed.pathname;
+    if (pathname === "/platform" || pathname.startsWith("/platform/")) {
+      return `${pathname}${parsed.search}`;
+    }
+
     const segments = pathname.split("/").filter(Boolean);
     if (segments.length < 2) return "";
 

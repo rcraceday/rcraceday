@@ -15,6 +15,7 @@ import { supabase } from "@/supabaseClient";
 import DOMPurify from "dompurify";
 import { richTextToPlainText } from "@/app/lib/richText";
 import Button from "@/components/ui/Button";
+import Modal from "@/components/ui/Modal";
 import PageTitle from "@/components/ui/PageTitle";
 import { useTranslation } from "@/app/i18n/I18nContext";
 import Input from "@/components/ui/Input";
@@ -43,7 +44,6 @@ import {
 import {
   anyOnlineCheckoutAvailable,
   getPaymentSettings,
-  paypalCheckoutAvailable,
   stripeCheckoutAvailable,
 } from "@/app/lib/clubPaymentSettings";
 import {
@@ -134,7 +134,7 @@ const emptySelection = () => ({
   transponders: {},
   chassisManufacturers: {},
   visibleClassSlotsByDay: {},
-  visibleClassSlots: 1,
+  visibleClassSlots: 0,
 });
 
 function nominateDraftKey(eventId, membershipId) {
@@ -196,10 +196,7 @@ function selectionFromNominationEntries(event, entries, classLimit) {
     const slots = [...classIds];
     while (slots.length < classLimit) slots.push("");
     selection.classSlots = slots.slice(0, classLimit);
-    selection.visibleClassSlots = Math.min(
-      classLimit,
-      Math.max(1, classIds.length)
-    );
+    selection.visibleClassSlots = Math.min(classLimit, classIds.length);
     const preferenceEntry = sorted.find((entry) => entry.is_preference);
     selection.preference = preferenceEntry?.class_id || "";
     return selection;
@@ -281,7 +278,7 @@ function padDriverSelectionsForEvent(current, event, drivers, classLimit) {
         classesByDay,
         racingDays,
         classSlots: Array.from({ length: classLimit }, () => ""),
-        visibleClassSlots: 1,
+        visibleClassSlots: 0,
       };
       return;
     }
@@ -303,14 +300,8 @@ function padDriverSelectionsForEvent(current, event, drivers, classLimit) {
       while (slots.length < classLimit) slots.push("");
       const chosen = slots.filter(Boolean);
       const visibleRaw = existing.visibleClassSlots;
-      const visibleClassSlots = Math.min(
-        classLimit,
-        Math.max(
-          visibleRaw == null ? 1 : Number(visibleRaw) || 0,
-          chosen.length,
-          chosen.length > 0 ? 1 : 1
-        )
-      );
+      const visibleFromRaw = visibleRaw == null ? 0 : Math.max(0, Number(visibleRaw) || 0);
+      const visibleClassSlots = Math.min(classLimit, Math.max(visibleFromRaw, chosen.length));
       next[driver.id] = {
         ...existing,
         classSlots: slots.slice(0, classLimit),
@@ -776,6 +767,7 @@ export default function EventNominate() {
   const [upcomingClubEventIds, setUpcomingClubEventIds] = useState([]);
   const [driverNominatedEventIds, setDriverNominatedEventIds] = useState({});
   const [creditRefundSchedule, setCreditRefundSchedule] = useState(null);
+  const [cancelNominationsModalOpen, setCancelNominationsModalOpen] = useState(false);
   const { user } = useAuth();
 
   function accessContextForDriver(driverId) {
@@ -924,7 +916,6 @@ export default function EventNominate() {
       }
 
       const eventClassIds = getAllEventAssignedClassIds(eventRow);
-      const eventClassIdSet = new Set(eventClassIds);
 
       let trackIds = [];
       if (eventRow?.track) {
@@ -937,6 +928,9 @@ export default function EventNominate() {
       if (cancelled) return;
       setTrackClassIds(trackIds);
 
+      const nominateClassIds = eventClassIds.length > 0 ? eventClassIds : trackIds;
+      const nominateClassIdSet = new Set(nominateClassIds);
+
       const nameLookupIds = new Set([...eventClassIds, ...trackIds]);
       if (nameLookupIds.size) {
         const { data: classRows, error: classError } = await supabase
@@ -947,7 +941,7 @@ export default function EventNominate() {
         if (classError) showPageError(t("nominate.errLoadEvent"));
         const rows = classRows || [];
         setClassCatalog(rows);
-        setClubClasses(rows.filter((row) => eventClassIdSet.has(row.id)));
+        setClubClasses(rows.filter((row) => nominateClassIdSet.has(row.id)));
       } else if (!cancelled) {
         setClassCatalog([]);
         setClubClasses([]);
@@ -1546,16 +1540,17 @@ export default function EventNominate() {
     const slots = current.classSlots.slice();
     while (slots.length < classLimit) slots.push("");
     slots[slotIndex] = classId || "";
-    let visibleClassSlots = Number(current.visibleClassSlots ?? 1) || 1;
+    let visibleClassSlots = Math.max(0, Number(current.visibleClassSlots ?? 0) || 0);
     if (!classId) {
       const packed = slots.filter(Boolean);
       for (let i = 0; i < classLimit; i += 1) {
         slots[i] = packed[i] || "";
       }
-      visibleClassSlots = Math.max(1, packed.length);
+      visibleClassSlots = packed.length;
     } else {
       visibleClassSlots = Math.max(
         visibleClassSlots,
+        slotIndex + 1,
         slots.filter(Boolean).length
       );
     }
@@ -1587,15 +1582,19 @@ export default function EventNominate() {
           : slots.findIndex((id) => id === row.classId);
       if (slotIndex < 0) return;
       setDayClass(driverId, dayIndex, "", slotIndex);
-      return;
+    } else {
+      const slots = (selections[driverId] || emptySelection()).classSlots || [];
+      const slotIndex =
+        row.slotIndex != null && row.slotIndex >= 0
+          ? row.slotIndex
+          : slots.findIndex((id) => id === row.classId);
+      if (slotIndex < 0) return;
+      setClassSlot(driverId, slotIndex, "");
     }
-    const slots = (selections[driverId] || emptySelection()).classSlots || [];
-    const slotIndex =
-      row.slotIndex != null && row.slotIndex >= 0
-        ? row.slotIndex
-        : slots.findIndex((id) => id === row.classId);
-    if (slotIndex < 0) return;
-    setClassSlot(driverId, slotIndex, "");
+    setPaymentConfirmed(false);
+    setPaymentMethod("");
+    setPaymentSettledForDue(null);
+    setPendingCheckoutId("");
   }
 
   function selectedClassIds(selection) {
@@ -1642,6 +1641,10 @@ export default function EventNominate() {
       }
     }
     return false;
+  }
+
+  function isWithdrawingAllNominations(active) {
+    return Array.isArray(active) && active.length === 0 && hadPaidNominations;
   }
 
   function driverHasSavedNomination(driverId) {
@@ -1717,7 +1720,16 @@ export default function EventNominate() {
     if (!driver) return;
     const sel = selections[driver.id] || emptySelection();
     if (!hasNominationActivity(sel)) {
-      showCheckoutError(t("nominate.errSelectClassOrPractice"), "classes");
+      setFamilyEditorOpen(false);
+      setFamilyEditorDriverId("");
+      familyEditorBaselineRef.current = null;
+      setError("");
+      setErrorPlacement("page");
+      setFocusSection("");
+      setPaymentConfirmed(false);
+      setPaymentMethod("");
+      setPaymentSettledForDue(null);
+      setPendingCheckoutId("");
       return;
     }
     const purchaseErr = validatePurchaseSelection(sel, driver.id);
@@ -1748,6 +1760,30 @@ export default function EventNominate() {
       setFamilyEditorDriverId("");
       familyEditorBaselineRef.current = null;
     }
+    setPaymentConfirmed(false);
+    setPaymentMethod("");
+    setPaymentSettledForDue(null);
+    setPendingCheckoutId("");
+  }
+
+  function clearAllHouseholdNominations() {
+    setSelections((current) => {
+      const cleared = { ...current };
+      drivers.forEach((driver) => {
+        cleared[driver.id] = emptySelection();
+      });
+      return padDriverSelectionsForEvent(cleared, event, drivers, classLimit);
+    });
+    setFamilyEditorOpen(false);
+    setFamilyEditorDriverId("");
+    familyEditorBaselineRef.current = null;
+    setPaymentConfirmed(false);
+    setPaymentMethod("");
+    setPaymentSettledForDue(null);
+    setPendingCheckoutId("");
+    setError("");
+    setErrorPlacement("page");
+    setFocusSection("");
   }
 
   function practiceMetaForSelection(selection) {
@@ -2282,16 +2318,21 @@ export default function EventNominate() {
   const amountToPay = moneyAmount(Math.max(0, cartDue - creditApplied));
   const amountDue = cartDue;
   const nominationCredit = reductionCredit;
-  const legacyStubCheckout =
-    amountToPay > 0.005 &&
-    !anyOnlineCheckoutAvailable(paymentSettings) &&
-    !paymentSettings.allow_pay_at_track;
+  const onlineCheckoutAvailable = anyOnlineCheckoutAvailable(paymentSettings, club);
+  const stripeAvailable = stripeCheckoutAvailable(paymentSettings, club);
   const payAtTrackReady =
     paymentMethod === "pay_at_track" && pendingCheckoutId && amountToPay > 0.005;
+  const zeroDueNominationUpdate = hadPaidNominations && amountToPay <= 0.005;
+  // Zero balance: show Update / Cancel without an extra “pay” click. Paid balance due still
+  // requires Stripe or pay-at-track before confirm.
   const checkoutReady =
-    amountToPay <= 0.005 ||
     payAtTrackReady ||
-    (legacyStubCheckout && paymentConfirmed && paymentSettledForDue === amountToPay);
+    zeroDueNominationUpdate ||
+    amountToPay <= 0.005 ||
+    (paymentConfirmed && paymentSettledForDue === amountToPay);
+  const showPayStripeButton = amountToPay <= 0.005 || stripeAvailable;
+  const showPayAtTrackButton = amountToPay > 0.005 && paymentSettings.allow_pay_at_track;
+  const showAnyPayButton = showPayStripeButton || showPayAtTrackButton;
   const flatRequirements = useMemo(() => flattenRequirements(event?.club_requirements), [event?.club_requirements]);
 
   useEffect(() => {
@@ -2418,6 +2459,11 @@ export default function EventNominate() {
       },
       driver_class_updates: driverClassUpdates,
       club_message_note: clubMessageNote.trim() || null,
+      checkout_totals: {
+        prior_household_paid: priorHouseholdPaid,
+        household_total: householdTotal,
+        amount_due: amountToPay,
+      },
     };
   }
 
@@ -2437,40 +2483,43 @@ export default function EventNominate() {
     const active = drivers
       .map((driver) => ({ driver, selection: selections[driver.id] || emptySelection() }))
       .filter(({ selection }) => hasNominationActivity(selection));
-    const rcraErr = rcraCheckoutError(false);
-    if (rcraErr) {
-      showCheckoutError(rcraErr.message, rcraErr.section);
-      return;
-    }
-    if (codeOfConduct.required && !codeOfConductAccepted) {
-      showCheckoutError(t("nominate.errCodeOfConduct"), "conduct");
-      return;
-    }
-    const purchaseErr = validateActiveDriversPurchases(active);
-    if (purchaseErr) {
-      showCheckoutError(purchaseErr.message, purchaseErr.section);
-      return;
-    }
-    for (const { driver } of active) {
-      const block = driverNominationBlockReason(
-        club,
-        driver,
-        [],
-        t,
-        accessContextForDriver(driver.id)
-      );
-      if (block) {
-        showCheckoutError(block);
+    const withdrawingAll = isWithdrawingAllNominations(active);
+    if (!withdrawingAll) {
+      const rcraErr = rcraCheckoutError(false);
+      if (rcraErr) {
+        showCheckoutError(rcraErr.message, rcraErr.section);
+        return;
+      }
+      if (codeOfConduct.required && !codeOfConductAccepted) {
+        showCheckoutError(t("nominate.errCodeOfConduct"), "conduct");
+        return;
+      }
+      const purchaseErr = validateActiveDriversPurchases(active);
+      if (purchaseErr) {
+        showCheckoutError(purchaseErr.message, purchaseErr.section);
+        return;
+      }
+      for (const { driver } of active) {
+        const block = driverNominationBlockReason(
+          club,
+          driver,
+          [],
+          t,
+          accessContextForDriver(driver.id)
+        );
+        if (block) {
+          showCheckoutError(block);
+          return;
+        }
+      }
+      if (!active.length) {
+        showCheckoutError(t("nominate.errSelectClassOrPractice"), "classes");
         return;
       }
     }
 
     if (amountToPay > 0.005) {
-      if (method === "stripe" && !stripeCheckoutAvailable(paymentSettings)) {
-        showCheckoutError(t("nominate.errPaymentsNotConfigured"));
-        return;
-      }
-      if (method === "paypal" && !paypalCheckoutAvailable(paymentSettings)) {
+      if (method === "stripe" && !stripeCheckoutAvailable(paymentSettings, club)) {
         showCheckoutError(t("nominate.errPaymentsNotConfigured"));
         return;
       }
@@ -2480,8 +2529,7 @@ export default function EventNominate() {
       }
       if (
         method !== "pay_at_track" &&
-        !stripeCheckoutAvailable(paymentSettings) &&
-        !paypalCheckoutAvailable(paymentSettings) &&
+        !stripeCheckoutAvailable(paymentSettings, club) &&
         !paymentSettings.allow_pay_at_track
       ) {
         showCheckoutError(t("nominate.errPaymentsNotConfigured"));
@@ -2492,9 +2540,8 @@ export default function EventNominate() {
     if (
       amountToPay > 0.005 &&
       (method === "stripe" ||
-        method === "paypal" ||
         method === "pay_at_track" ||
-        anyOnlineCheckoutAvailable(paymentSettings) ||
+        anyOnlineCheckoutAvailable(paymentSettings, club) ||
         paymentSettings.allow_pay_at_track)
     ) {
       setPaymentStarting(true);
@@ -2561,36 +2608,34 @@ export default function EventNominate() {
     setNominationReloadToken((token) => token + 1);
   }
 
-  async function confirmPaymentAndNominations() {
+  async function confirmPaymentAndNominations({ withdrawAll = false } = {}) {
     if (isEventCancelled(event)) return showCheckoutError(t("nominate.eventCancelled"));
     if (!membership?.id) return showCheckoutError(t("nominate.errMembershipUnavailable"));
-    if (
-      amountToPay > 0.005 &&
-      (paymentMethod === "stripe" || paymentMethod === "paypal")
-    ) {
-      return showCheckoutError(t("nominate.errPayBalanceFirst", { amount: money(amountToPay) }));
-    }
-    if (amountToPay > 0.005 && paymentMethod === "pay_at_track") {
-      if (!pendingCheckoutId) {
+    const active = withdrawAll
+      ? []
+      : drivers
+          .map((driver) => ({ driver, selection: selections[driver.id] || emptySelection() }))
+          .filter(({ selection }) => hasNominationActivity(selection));
+    const withdrawingAll = withdrawAll || isWithdrawingAllNominations(active);
+    if (!withdrawingAll) {
+      if (amountToPay > 0.005 && paymentMethod === "stripe") {
+        return showCheckoutError(t("nominate.errPayBalanceFirst", { amount: money(amountToPay) }));
+      }
+      if (amountToPay > 0.005 && paymentMethod === "pay_at_track") {
+        if (!pendingCheckoutId) {
+          return showCheckoutError(t("nominate.errPayBalanceFirst", { amount: money(amountToPay) }));
+        }
+      }
+      if (amountToPay > 0.005 && !paymentConfirmed && paymentMethod !== "pay_at_track") {
         return showCheckoutError(t("nominate.errPayBalanceFirst", { amount: money(amountToPay) }));
       }
     }
-    if (amountToPay > 0.005 && !paymentConfirmed && paymentMethod !== "pay_at_track") {
-      return showCheckoutError(t("nominate.errPayBalanceFirst", { amount: money(amountToPay) }));
-    }
-    const active = drivers
-      .map((driver) => ({ driver, selection: selections[driver.id] || emptySelection() }))
-      .filter(({ selection }) => hasNominationActivity(selection));
-    const withdrawingPaid =
-      !active.length &&
-      (hadPaidNominations || priorHouseholdPaid > 0.005) &&
-      reductionCredit > 0.005;
-    if (!active.length && !withdrawingPaid) {
+    if (!active.length && !withdrawingAll) {
       return showCheckoutError(t("nominate.errSelectClassOrPractice"), "classes");
     }
-    const rcraErr = rcraCheckoutError(withdrawingPaid);
+    const rcraErr = rcraCheckoutError(withdrawingAll);
     if (rcraErr) return showCheckoutError(rcraErr.message, rcraErr.section);
-    if (!withdrawingPaid && codeOfConduct.required && !codeOfConductAccepted) {
+    if (!withdrawingAll && codeOfConduct.required && !codeOfConductAccepted) {
       return showCheckoutError(t("nominate.errCodeOfConduct"), "conduct");
     }
 
@@ -2677,9 +2722,14 @@ export default function EventNominate() {
       showRcraAffiliationSection && rcraNonMember && nonRcraIndemnityAccepted
         ? new Date().toISOString()
         : null;
-    const markPaid = amountToPay <= 0.005 || (legacyStubCheckout && paymentConfirmed);
+    const markPaid =
+      amountToPay <= 0.005 && (paymentConfirmed || priorHouseholdPaid > 0.005);
     const checkoutBreakdownAtSave = householdCheckoutBreakdown();
     const creditClubId = event?.club_id ?? club?.id;
+    const creditToIssue =
+      withdrawingAll && active.length === 0
+        ? moneyAmount(Math.max(0, priorHouseholdPaid - (withdrawAll ? 0 : householdTotal)))
+        : reductionCredit;
 
     const { data: existing } = await supabase.from("nominations").select("id").eq("event_id", eventId).eq("group_id", membership.id);
     const existingIds = (existing || []).map((item) => item.id);
@@ -2689,12 +2739,12 @@ export default function EventNominate() {
     }
 
     async function issueReductionCreditAndNotify() {
-      if (!(creditClubId && membership?.id && reductionCredit > 0.005)) return;
+      if (!(creditClubId && membership?.id && creditToIssue > 0.005)) return;
       const schedule = creditRefundSchedule || (await fetchCreditRefundSchedule(supabase, club));
       const creditErr = await insertNominationCredit({
         group_id: membership.id,
         club_id: creditClubId,
-        amount: reductionCredit,
+        amount: creditToIssue,
         source_event_id: eventId,
         notes: `Credit from reduced nomination (${event?.name || eventId})`,
         refund_deadline: schedule?.refundDeadline ? schedule.refundDeadline.toISOString() : null,
@@ -2708,13 +2758,13 @@ export default function EventNominate() {
         event,
         membershipId: membership.id,
         userId: user?.id,
-        amount: reductionCredit,
+        amount: creditToIssue,
         schedule,
         senderUserId: user?.id,
       });
     }
 
-    if (withdrawingPaid) {
+    if (withdrawingAll) {
       await issueReductionCreditAndNotify();
       setSaving(false);
       clearNominateDraft(eventId, membership.id);
@@ -2885,16 +2935,13 @@ export default function EventNominate() {
   }
 
   function classOptions(ids, currentValue, takenIds = [], { ignoreEntryLimits } = {}) {
-    return [
-      { value: "", label: t("nominate.noClassSelected") },
-      ...ids
-        .filter((id) => id === currentValue || !takenIds.includes(id))
-        .filter((id) => ignoreEntryLimits || !classOptionDisabled(id, currentValue))
-        .map((id) => ({
-          value: id,
-          label: classOptionLabel(id),
-        })),
-    ];
+    return ids
+      .filter((id) => id === currentValue || !takenIds.includes(id))
+      .filter((id) => ignoreEntryLimits || !classOptionDisabled(id, currentValue))
+      .map((id) => ({
+        value: id,
+        label: classOptionLabel(id),
+      }));
   }
 
   const awaitingNominationHydration =
@@ -2967,7 +3014,8 @@ export default function EventNominate() {
     ? drivers.find((d) => d.id === familyEditorDriverId) || null
     : drivers.find((d) => d.id === selectedDriverId) || drivers[0] || null;
   const showDriverEditor = isFamily ? familyEditorOpen && !!editorDriver : !!editorDriver;
-  const showCheckoutSections = isFamily ? familyCommittedDrivers.length > 0 : !!editorDriver;
+  const showCheckoutSections =
+    hadPaidNominations || (isFamily ? familyCommittedDrivers.length > 0 : !!editorDriver);
   const selectedDriver = showDriverEditor ? editorDriver : null;
   const selection = selectedDriver ? selections[selectedDriver.id] || emptySelection() : emptySelection();
   const classIds = selectedClassIds(selection);
@@ -2989,8 +3037,14 @@ export default function EventNominate() {
   const confirmSubmitLabel = saving
     ? t("nominate.saving")
     : hadPaidNominations && amountToPay <= 0.005
-      ? t("nominate.confirmChanges")
+      ? t("nominate.updateNominations")
       : t("nominate.confirmPaymentNominations");
+  const primaryCheckoutActionLabel =
+    paymentStarting && paymentMethod === "stripe"
+      ? t("nominate.checkoutRedirecting")
+      : amountToPay > 0.005
+        ? `${editingPaidNomination ? t("nominate.payBalanceStripe") : t("nominate.payWithStripe")} (${money(amountToPay)})`
+        : t("nominate.payWithStripe");
 
   function renderPricingBreakdownRow(row, rowIndex, { readOnly = false } = {}) {
     const editablePurchase = !readOnly && (row.kind === "merch" || row.kind === "addon") && !row.included;
@@ -3438,14 +3492,12 @@ export default function EventNominate() {
                                             <div className="driver-class-assignment-row__class">
                                               <FilterDropdown
                                                 value={currentValue}
-                                                onChange={(value) =>
-                                                  setDayClass(selectedDriver.id, dayIndex, value, slotIndex)
-                                                }
-                                                onClose={() => {
-                                                  if (!currentValue) {
-                                                    setDayClass(selectedDriver.id, dayIndex, "", slotIndex);
+                                                onChange={(value) => {
+                                                  if (value) {
+                                                    setDayClass(selectedDriver.id, dayIndex, value, slotIndex);
                                                   }
                                                 }}
+                                                emptyTriggerLabel={t("nominate.selectClass")}
                                                 options={classOptions(
                                                   dayClassIds,
                                                   currentValue,
@@ -3491,6 +3543,27 @@ export default function EventNominate() {
                                               </div>
                                             ) : null}
                                           </div>
+                                          {currentValue ? (
+                                            <button
+                                              type="button"
+                                              className="text-[11px] text-red-600 underline hover:text-red-700 self-start"
+                                              style={{
+                                                background: "none",
+                                                border: "none",
+                                                padding: 0,
+                                                cursor: "pointer",
+                                              }}
+                                              onClick={() =>
+                                                removeClassEntry(selectedDriver.id, {
+                                                  classId: currentValue,
+                                                  dayIndex,
+                                                  slotIndex,
+                                                })
+                                              }
+                                            >
+                                              {t("nominate.removeClass")}
+                                            </button>
+                                          ) : null}
                                         </div>
                                       );
                                     })}
@@ -3554,7 +3627,7 @@ export default function EventNominate() {
                       const eventClassIds = clubClasses.map((item) => item.id);
                       const daySlots = (selection.classSlots || []).slice();
                       const chosen = daySlots.filter(Boolean);
-                      const visibleFromState = Number(selection.visibleClassSlots ?? 1) || 1;
+                      const visibleFromState = Math.max(0, Number(selection.visibleClassSlots ?? 0) || 0);
                       const visibleSlotCount = Math.min(
                         classLimit,
                         Math.max(visibleFromState, chosen.length)
@@ -3572,6 +3645,20 @@ export default function EventNominate() {
                               {t("nominate.maxClassesDriver", { count: eventClassLimit })}
                             </div>
                           )}
+                          {visibleSlotCount === 0 && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() =>
+                                updateSelection(selectedDriver.id, (current) => ({
+                                  visibleClassSlots: Math.min(classLimit, 1),
+                                }))
+                              }
+                            >
+                              {t("nominate.selectClasses")}
+                            </Button>
+                          )}
                           {Array.from({ length: visibleSlotCount }, (_, slotIndex) => {
                             const currentValue = daySlots[slotIndex] || "";
                             return (
@@ -3583,14 +3670,10 @@ export default function EventNominate() {
                                   <div className="driver-class-assignment-row__class">
                                     <FilterDropdown
                                       value={currentValue}
-                                      onChange={(value) =>
-                                        setClassSlot(selectedDriver.id, slotIndex, value)
-                                      }
-                                      onClose={() => {
-                                        if (!currentValue) {
-                                          setClassSlot(selectedDriver.id, slotIndex, "");
-                                        }
+                                      onChange={(value) => {
+                                        if (value) setClassSlot(selectedDriver.id, slotIndex, value);
                                       }}
+                                      emptyTriggerLabel={t("nominate.selectClass")}
                                       options={classOptions(
                                         eventClassIds,
                                         currentValue,
@@ -3635,6 +3718,26 @@ export default function EventNominate() {
                                     </div>
                                   ) : null}
                                 </div>
+                                {currentValue ? (
+                                  <button
+                                    type="button"
+                                    className="text-[11px] text-red-600 underline hover:text-red-700 self-start"
+                                    style={{
+                                      background: "none",
+                                      border: "none",
+                                      padding: 0,
+                                      cursor: "pointer",
+                                    }}
+                                    onClick={() =>
+                                      removeClassEntry(selectedDriver.id, {
+                                        classId: currentValue,
+                                        slotIndex,
+                                      })
+                                    }
+                                  >
+                                    {t("nominate.removeClass")}
+                                  </button>
+                                ) : null}
                               </div>
                             );
                           })}
@@ -3648,7 +3751,7 @@ export default function EventNominate() {
                                   visibleClassSlots: Math.min(
                                     classLimit,
                                     Math.max(
-                                      Number(current.visibleClassSlots ?? 1) || 1,
+                                      Math.max(0, Number(current.visibleClassSlots ?? 0) || 0),
                                       visibleSlotCount
                                     ) + 1
                                   ),
@@ -4242,59 +4345,53 @@ export default function EventNominate() {
                       <p className="text-sm text-text-muted mb-3">{t("nominate.checkoutCompleting")}</p>
                     )}
                     {!checkoutReady ? (
-                      <div className="flex flex-wrap gap-3 pt-1">
-                        {(amountToPay <= 0.005 || stripeCheckoutAvailable(paymentSettings)) && (
-                          <Button
-                            className="flex-1"
-                            disabled={paymentStarting || checkoutCompleting}
-                            onClick={() => startPayment("stripe")}
-                          >
-                            {paymentStarting && paymentMethod === "stripe"
-                              ? t("nominate.checkoutRedirecting")
-                              : amountToPay > 0.005
-                                ? `${editingPaidNomination ? t("nominate.payBalanceStripe") : t("nominate.payWithStripe")} (${money(amountToPay)})`
-                                : t("nominate.payWithStripe")}
-                          </Button>
+                      <div className="flex flex-col gap-3 pt-1">
+                        {amountToPay > 0.005 && !showAnyPayButton && (
+                          <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-3 py-2 m-0">
+                            {t("nominate.errPaymentsNotConfigured")}
+                          </p>
                         )}
-                        {(amountToPay <= 0.005 || paypalCheckoutAvailable(paymentSettings)) && (
-                          <Button
-                            variant="secondary"
-                            className="flex-1"
-                            disabled={paymentStarting || checkoutCompleting}
-                            onClick={() => startPayment("paypal")}
-                          >
-                            {paymentStarting && paymentMethod === "paypal"
-                              ? t("nominate.checkoutRedirecting")
-                              : amountToPay > 0.005
-                                ? `${editingPaidNomination ? t("nominate.payBalancePaypal") : t("nominate.payWithPaypal")} (${money(amountToPay)})`
-                                : t("nominate.payWithPaypal")}
-                          </Button>
+                        {showAnyPayButton && (
+                          <div className="flex flex-wrap gap-3">
+                            {showPayStripeButton && (
+                              <Button
+                                className="flex-1"
+                                disabled={paymentStarting || checkoutCompleting}
+                                onClick={() => startPayment("stripe")}
+                              >
+                                {primaryCheckoutActionLabel}
+                              </Button>
+                            )}
+                            {showPayAtTrackButton && (
+                              <Button
+                                variant="secondary"
+                                className="flex-1"
+                                disabled={paymentStarting || checkoutCompleting}
+                                onClick={() => startPayment("pay_at_track")}
+                              >
+                                {t("nominate.payAtTrack")}
+                              </Button>
+                            )}
+                          </div>
                         )}
-                        {amountToPay > 0.005 && paymentSettings.allow_pay_at_track && (
-                          <Button
-                            variant="secondary"
-                            className="flex-1"
-                            disabled={paymentStarting || checkoutCompleting}
-                            onClick={() => startPayment("pay_at_track")}
-                          >
-                            {t("nominate.payAtTrack")}
-                          </Button>
+                        {hadPaidNominations && (
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              className="flex-1"
+                              disabled={saving || saved}
+                              onClick={cancelNominationEdits}
+                            >
+                              {t("nominate.cancelChanges")}
+                            </Button>
+                          </div>
                         )}
                       </div>
                     ) : (
                       <>
                         {paymentMethod === "pay_at_track" && amountToPay > 0.005 && (
                           <p className="text-sm text-text-muted">{t("nominate.payAtTrackHint")}</p>
-                        )}
-                        {legacyStubCheckout && paymentConfirmed && amountToPay > 0.005 && (
-                          <p className="text-sm text-green-700">
-                            {t("nominate.paymentConfirmed", {
-                              provider:
-                                paymentMethod === "stripe"
-                                  ? t("nominate.providerStripe")
-                                  : t("nominate.providerPaypal"),
-                            })}
-                          </p>
                         )}
                         <div className="flex flex-col sm:flex-row gap-2 pt-1">
                           <Button
@@ -4310,12 +4407,25 @@ export default function EventNominate() {
                             type="button"
                             className="flex-1"
                             disabled={saving || saved}
-                            onClick={confirmPaymentAndNominations}
+                            onClick={() => confirmPaymentAndNominations()}
                           >
                             {confirmSubmitLabel}
                           </Button>
                         </div>
                       </>
+                    )}
+                    {hadPaidNominations && (
+                      <p className="text-center mt-4 mb-0 pt-2 border-t border-surfaceBorder">
+                        <button
+                          type="button"
+                          className="text-xs text-red-600 underline hover:text-red-700 disabled:opacity-50"
+                          style={{ background: "none", border: "none", padding: "0.25rem 0.5rem", cursor: "pointer" }}
+                          disabled={paymentStarting || checkoutCompleting || saving}
+                          onClick={() => setCancelNominationsModalOpen(true)}
+                        >
+                          {t("nominate.cancelNominations")}
+                        </button>
+                      </p>
                     )}
                   </div>
                 </Section>
@@ -4324,6 +4434,39 @@ export default function EventNominate() {
           </div>
         </div>
       </main>
+
+      <Modal
+        open={cancelNominationsModalOpen}
+        onClose={() => setCancelNominationsModalOpen(false)}
+        title={t("nominate.cancelNominationsTitle")}
+        ariaLabelledby="cancel-nominations-modal-title"
+      >
+        <p className="text-sm text-text-muted mb-5 leading-relaxed m-0">
+          {t("nominate.cancelNominationsBody")}
+        </p>
+        <div className="flex flex-col gap-2">
+          <Button
+            type="button"
+            className="w-full min-h-[2.75rem]"
+            onClick={() => setCancelNominationsModalOpen(false)}
+          >
+            {t("nominate.cancelNominationsKeep")}
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            className="w-full min-h-[2.75rem]"
+            disabled={saving}
+            onClick={async () => {
+              setCancelNominationsModalOpen(false);
+              clearAllHouseholdNominations();
+              await confirmPaymentAndNominations({ withdrawAll: true });
+            }}
+          >
+            {saving ? t("nominate.saving") : t("nominate.cancelNominationsConfirmAll")}
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }

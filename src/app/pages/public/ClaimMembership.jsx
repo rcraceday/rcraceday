@@ -7,6 +7,10 @@ import {
 } from "react-router-dom";
 import { supabase } from "@/supabaseClient";
 import { useAuth } from "@/app/providers/AuthProvider";
+import {
+  bypassesClubMembership,
+  staffClubEntryPath,
+} from "@/app/lib/platformStaffClubAccess";
 import { useTranslation } from "@/app/i18n/I18nContext";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
@@ -102,6 +106,25 @@ export default function ClaimMembership() {
     }
     setCheckingLoginEmail(false);
   }, [loadingUser, user, loading, continuing, clubSlug, navigate, safeReturnTo]);
+
+  useEffect(() => {
+    if (loadingUser || !user?.id || !clubSlug) return;
+    let cancelled = false;
+    (async () => {
+      const { data: profileRow } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (cancelled) return;
+      if (bypassesClubMembership(profileRow)) {
+        navigate(staffClubEntryPath(clubSlug, safeReturnTo), { replace: true });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadingUser, user?.id, clubSlug, navigate, safeReturnTo]);
 
   useEffect(() => {
     if (!loginEmail || membershipEmail) return;

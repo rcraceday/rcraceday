@@ -37,15 +37,14 @@ export default function ClassesCard({ event = {}, onChange, onClassesChange }) {
   const isMulti = !!event.is_multi_day;
 
   // Build days array
-  const days = useMemo(
-    () =>
-      isMulti
-        ? Array.isArray(event.days)
-          ? event.days
-          : []
-        : [{ date: event.event_date, label: "" }],
-    [event.days, event.event_date, isMulti]
-  );
+  const days = useMemo(() => {
+    if (isMulti) {
+      const multiDays = Array.isArray(event.days) ? event.days : [];
+      if (multiDays.length > 0) return multiDays;
+      return [{ date: "", label: "" }];
+    }
+    return [{ date: event.event_date || "", label: "" }];
+  }, [event.days, event.event_date, isMulti]);
 
   // ALWAYS build classes_by_day as an array aligned with days
   const classesByDay = days.map((d, index) => {
@@ -285,21 +284,22 @@ export default function ClassesCard({ event = {}, onChange, onClassesChange }) {
         )}
       </div>
 
-      {/* Per-day class assignments */}
-      {days.length === 0 ? (
+      {!event.track && (
         <div
           style={{
             padding: 12,
             borderRadius: 8,
             background: "#FEF3C7",
             color: "#92400E",
+            fontSize: 14,
           }}
         >
-          No event days available. Add an Event Date in Event Details to
-          configure classes per day.
+          Select a track in Event Details to load classes for this event.
         </div>
-      ) : (
-        days.map((d, dayIndex) => {
+      )}
+
+      {/* Per-day class assignments */}
+      {days.map((d, dayIndex) => {
           const dayLabel = d?.label
             ? `${d.label} — ${formatDateDisplay(d.date)}`
             : formatDateDisplay(d.date) || `Day ${dayIndex + 1}`;
@@ -430,8 +430,7 @@ export default function ClassesCard({ event = {}, onChange, onClassesChange }) {
               </div>
             </div>
           );
-        })
-      )}
+        })}
     </div>
   );
 }

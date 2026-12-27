@@ -20,6 +20,11 @@ import PageTitle from "@/components/ui/PageTitle";
 import { useTranslation } from "@/app/i18n/I18nContext";
 import { supabase } from "@/supabaseClient";
 import { upgradeToFamilyMembership } from "@/app/api/membership/membershipAPI";
+import {
+  getPaymentSettings,
+  stripeConnectReady,
+} from "@/app/lib/clubPaymentSettings";
+import { createMembershipCheckout } from "@/app/lib/membershipCheckout";
 
 export default function UpgradeMembership() {
   const { clubSlug } = useParams();
@@ -38,6 +43,7 @@ export default function UpgradeMembership() {
   const [selectedKey, setSelectedKey] = useState(null);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState("");
+  const paymentSettings = getPaymentSettings(club);
 
   useEffect(() => {
     async function loadProducts() {
@@ -125,6 +131,42 @@ export default function UpgradeMembership() {
 
     setProcessing(true);
     setError("");
+
+    const upgradeAmount =
+      selectedOption?.difference != null
+        ? Number(selectedOption.difference)
+        : Number(selectedOption?.familyProduct?.price || 0);
+
+    if (
+      upgradeAmount > 0.005 &&
+      stripeConnectReady(club, paymentSettings) &&
+      membership?.id &&
+      club?.id &&
+      selectedOption?.familyProduct?.id &&
+      selectedOption?.currentProduct?.id
+    ) {
+      const { data, error: checkoutError } = await createMembershipCheckout(supabase, {
+        clubId: club.id,
+        groupId: membership.id,
+        membershipId: membership.id,
+        membershipProductId: selectedOption.familyProduct.id,
+        currentMembershipProductId: selectedOption.currentProduct.id,
+        clubSlug,
+        action: "upgrade",
+        currency: "aud",
+      });
+      setProcessing(false);
+      if (checkoutError) {
+        setError(checkoutError.message || "Unable to start checkout.");
+        return;
+      }
+      if (data?.redirectUrl) {
+        window.location.href = data.redirectUrl;
+        return;
+      }
+      setError("Checkout did not return a payment URL.");
+      return;
+    }
 
     const { error: upgradeError } = await upgradeToFamilyMembership({
       membership_id: membership.id,

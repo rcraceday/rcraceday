@@ -53,6 +53,31 @@ function isObject(value) {
   return value != null && typeof value === "object" && !Array.isArray(value);
 }
 
+/** JSON/text booleans (e.g. `"false"`) must not block pricing inputs. */
+export function coerceStrictBoolean(value, defaultValue = false) {
+  if (value === true || value === "true") return true;
+  if (value === false || value === "false" || value === "") return false;
+  if (value == null) return defaultValue;
+  return Boolean(value);
+}
+
+export function isPricingFreeEntry(global) {
+  if (!isObject(global)) return false;
+  const flagged = coerceStrictBoolean(global.free, false);
+  if (!flagged) return false;
+  const hasRacingPrice = ["member", "non_member", "junior"].some(
+    (key) => global[key] != null && global[key] !== ""
+  );
+  if (hasRacingPrice) return false;
+  return true;
+}
+
+export function normalizeEventPricing(raw) {
+  return normalizeEventDefaults({
+    pricing: isObject(raw) ? raw : {},
+  }).pricing;
+}
+
 function normalizeTime(value) {
   if (value == null) return "";
   const s = String(value).trim();
@@ -219,10 +244,26 @@ export function normalizeEventDefaults(raw) {
   const pricing = isObject(source.pricing) ? source.pricing : {};
   const emptyPricing = emptyEventDefaults.pricing;
 
+  const rawGlobal = isObject(pricing.global) ? pricing.global : {};
   return {
     pricing: {
       mode: pricing.mode || emptyPricing.mode,
-      global: { ...emptyPricing.global, ...(isObject(pricing.global) ? pricing.global : {}) },
+      global: {
+        ...emptyPricing.global,
+        ...rawGlobal,
+        free: (() => {
+          const free = coerceStrictBoolean(rawGlobal.free, false);
+          if (!free) return false;
+          const hasRacingPrice = ["member", "non_member", "junior"].some(
+            (key) => rawGlobal[key] != null && rawGlobal[key] !== ""
+          );
+          return hasRacingPrice ? false : true;
+        })(),
+        practice: {
+          ...emptyPricing.global.practice,
+          ...(isObject(rawGlobal.practice) ? rawGlobal.practice : {}),
+        },
+      },
       tiered: {
         member: {
           ...emptyPricing.tiered.member,
@@ -321,15 +362,56 @@ export function getTrackDefaults(typeRow, trackId) {
   return normalizeEventDefaults({});
 }
 
+export function eventDefaultsWithoutPricing(normalized) {
+  const { pricing: _pricing, ...rest } = normalizeEventDefaults(normalized);
+  return rest;
+}
+
+export function getTrackPricingDefaults(typeRow, trackId) {
+  return getTrackDefaults(typeRow, trackId).pricing;
+}
+
 export function mergeTrackDefaults(existingTypeDefaults, trackId, form) {
   const prev = isObject(existingTypeDefaults) ? existingTypeDefaults : {};
   const prevByTrack = isObject(prev.by_track) ? prev.by_track : {};
+  const trackKey = String(trackId);
+  const existingTrack = isObject(prevByTrack[trackKey]) ? prevByTrack[trackKey] : {};
+  const existingPricing = isObject(existingTrack.pricing) ? existingTrack.pricing : null;
+
+  const merged = eventDefaultsWithoutPricing(form);
+  if (existingPricing) {
+    merged.pricing = normalizeEventDefaults({ pricing: existingPricing }).pricing;
+  }
 
   return {
     ...prev,
     by_track: {
       ...prevByTrack,
-      [String(trackId)]: normalizeEventDefaults(form),
+      [trackKey]: merged,
+    },
+  };
+}
+
+export function mergeTrackPricingDefaults(existingTypeDefaults, trackId, pricing) {
+  const prev = isObject(existingTypeDefaults) ? existingTypeDefaults : {};
+  const prevByTrack = isObject(prev.by_track) ? prev.by_track : {};
+  const trackKey = String(trackId);
+  const existingTrack = isObject(prevByTrack[trackKey]) ? prevByTrack[trackKey] : {};
+
+  const normalizedPricing = normalizeEventDefaults({
+    pricing: isObject(pricing) ? pricing : {},
+  }).pricing;
+
+  const trackPayload = {
+    ...normalizeEventDefaults(existingTrack),
+    pricing: normalizedPricing,
+  };
+
+  return {
+    ...prev,
+    by_track: {
+      ...prevByTrack,
+      [trackKey]: trackPayload,
     },
   };
 }

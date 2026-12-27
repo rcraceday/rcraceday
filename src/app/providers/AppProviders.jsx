@@ -47,6 +47,9 @@ export default function AppProviders() {
   const { pathname } = useLocation();
   const { t } = useTranslation();
 
+  const isPlatformStaffRoute =
+    pathname === "/platform" || pathname.startsWith("/platform/");
+
   const isPublicRoute =
     pathname === "/" ||
     pathname === "/find-club" ||
@@ -64,6 +67,21 @@ export default function AppProviders() {
     pathname.startsWith("/recover-password/") ||
     pathname.startsWith("/reset-password/") ||
     pathname.includes("/public/");
+
+  if (isPlatformStaffRoute) {
+    if (loadingUser) {
+      return (
+        <div style={{ padding: 40, fontSize: 24 }}>
+          {t("loading.checkingSession")}
+        </div>
+      );
+    }
+    return (
+      <ProfileProvider>
+        <Outlet />
+      </ProfileProvider>
+    );
+  }
 
   // Public routes must render immediately (auth callbacks, recovery links).
   if (loadingUser && !isPublicRoute) {

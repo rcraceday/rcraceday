@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/supabaseClient";
 
 import { userBelongsToClub } from "@/app/providers/ClubProvider";
+import { userBypassesClubMembership } from "@/app/lib/platformStaffClubAccess";
 import {
   platformLoginPathForClub,
   publicClubAccessPath,
@@ -232,6 +233,11 @@ export default function ClubFinder() {
 
     if (!user) {
       navigate(platformLoginPathForClub(club.slug));
+      return;
+    }
+
+    if (await userBypassesClubMembership(user.id)) {
+      navigate(`/${club.slug}/app`);
       return;
     }
 

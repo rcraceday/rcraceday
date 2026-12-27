@@ -4,8 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { IdentificationIcon } from "@heroicons/react/24/solid";
 
+import { useAuth } from "@/app/providers/AuthProvider";
 import { useClub } from "@/app/providers/ClubProvider";
 import { useDrivers } from "@/app/providers/DriverProvider";
+import { useMembership } from "@/app/providers/MembershipProvider";
 import useTheme from "@/app/providers/useTheme";
 import {
   allowedMembershipProductTypesFromDrivers,
@@ -18,13 +20,20 @@ import PageTitle from "@/components/ui/PageTitle";
 import { useTranslation } from "@/app/i18n/I18nContext";
 
 import { supabase } from "@/supabaseClient";
-import { applyMembership } from "@/app/api/membership/membershipAPI";
+import { applyMembershipJoinAndActivate } from "@/app/api/membership/membershipAPI";
+import {
+  getPaymentSettings,
+  stripeConnectReady,
+} from "@/app/lib/clubPaymentSettings";
+import { createMembershipCheckout } from "@/app/lib/membershipCheckout";
 
 export default function JoinMembership() {
   const { clubSlug } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { club } = useClub();
   const { drivers, loadingDrivers } = useDrivers();
+  const { membership, loadingMembership, refreshMembership } = useMembership();
   const { palette } = useTheme();
   const { t } = useTranslation();
 
@@ -41,6 +50,13 @@ export default function JoinMembership() {
   /* ------------------------------------------------------------
      LOAD MEMBERSHIP PRODUCTS FOR THIS CLUB
   ------------------------------------------------------------ */
+  useEffect(() => {
+    if (loadingMembership) return;
+    if (membership?.isMember) {
+      navigate(`/${clubSlug}/app/membership`, { replace: true });
+    }
+  }, [loadingMembership, membership?.isMember, clubSlug, navigate]);
+
   useEffect(() => {
     async function loadProducts() {
       if (!club?.id) return;
@@ -116,6 +132,8 @@ export default function JoinMembership() {
   /* ------------------------------------------------------------
      HANDLE JOIN
   ------------------------------------------------------------ */
+  const paymentSettings = getPaymentSettings(club);
+
   const handleJoin = async () => {
     if (!selectedEligibleProduct) {
       setError("Please select a membership option.");
@@ -125,10 +143,42 @@ export default function JoinMembership() {
     setProcessing(true);
     setError("");
 
-    const { error } = await applyMembership({
-      action: "join",
-      membership_product_id: selectedEligibleProduct.id,
+    const price = Number(selectedEligibleProduct.price || 0);
+    if (
+      price > 0.005 &&
+      stripeConnectReady(club, paymentSettings) &&
+      membership?.id &&
+      club?.id
+    ) {
+      const { data, error: checkoutError } = await createMembershipCheckout(supabase, {
+        clubId: club.id,
+        groupId: membership.id,
+        membershipId: membership.id,
+        membershipProductId: selectedEligibleProduct.id,
+        clubSlug,
+        action: "join",
+        currency: "aud",
+      });
+      setProcessing(false);
+      if (checkoutError) {
+        setError(checkoutError.message || "Unable to start checkout.");
+        return;
+      }
+      if (data?.redirectUrl) {
+        window.location.href = data.redirectUrl;
+        return;
+      }
+      setError("Checkout did not return a payment URL.");
+      return;
+    }
+
+    const { error } = await applyMembershipJoinAndActivate({
       club_slug: clubSlug,
+      membership_product_id: selectedEligibleProduct.id,
+      membership_id: membership?.id,
+      club_id: club?.id,
+      user_id: user?.id,
+      product: selectedEligibleProduct,
     });
 
     if (error) {
@@ -137,7 +187,8 @@ export default function JoinMembership() {
       return;
     }
 
-    navigate(`/${clubSlug}/app/membership`);
+    await refreshMembership();
+    navigate(`/${clubSlug}/app/membership`, { replace: true });
   };
 
   /* ------------------------------------------------------------

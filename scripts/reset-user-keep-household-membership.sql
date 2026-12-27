@@ -97,6 +97,11 @@ where n.user_id in (select user_id from _reset_user_ids);
 delete from public.push_subscriptions ps
 where ps.user_id in (select user_id from _reset_user_ids);
 
+alter table public.club_admin_grants disable trigger club_admin_grants_enforce_trigger;
+
+delete from public.club_admin_grants g
+where g.user_id in (select user_id from _reset_user_ids);
+
 -- Detach auth user from membership but keep the club membership record
 update public.household_memberships hm
 set user_id = null
@@ -107,6 +112,8 @@ where p.id in (select user_id from _reset_user_ids);
 
 delete from auth.users u
 where u.id in (select user_id from _reset_user_ids);
+
+alter table public.club_admin_grants enable trigger club_admin_grants_enforce_trigger;
 
 commit;
 

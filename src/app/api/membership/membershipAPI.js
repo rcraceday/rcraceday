@@ -1,4 +1,5 @@
 import { supabase } from "@/supabaseClient";
+import { normalizeMembershipProductType } from "@/app/pages/profile/householdDriverLimits";
 
 /**
  * Unified membership action API
@@ -38,6 +39,126 @@ export async function applyMembership({
  * Upgrade household membership to family without payment (testing).
  * TODO: Replace with paid checkout + apply_membership(action: "upgrade") when payments are enabled.
  */
+/**
+ * When payments are disabled, apply_membership may not upgrade non_member rows.
+ * Applies the selected catalog product to the user's household row (testing / pre-paywall).
+ */
+export async function activateHouseholdMembershipFromProduct({
+  membership_id,
+  club_id,
+  user_id,
+  product,
+}) {
+  if (!membership_id || !club_id || !user_id || !product?.id) {
+    return {
+      data: null,
+      error: new Error("Missing membership, club, user, or product for activation."),
+    };
+  }
+
+  const membership_type = normalizeMembershipProductType(product.type);
+  if (!membership_type || membership_type === "non_member") {
+    return {
+      data: null,
+      error: new Error("Invalid membership product."),
+    };
+  }
+
+  const patch = {
+    membership_type,
+    status: "active",
+  };
+  if (product.duration) patch.duration = product.duration;
+  if (product.period) patch.period = product.period;
+
+  try {
+    const { data, error } = await supabase
+      .from("household_memberships")
+      .update(patch)
+      .eq("id", membership_id)
+      .eq("user_id", user_id)
+      .select("id")
+      .maybeSingle();
+
+    if (error) {
+      console.error("activateHouseholdMembershipFromProduct update error:", error);
+      return { data: null, error };
+    }
+
+    if (!data) {
+      return {
+        data: null,
+        error: new Error("Could not update your membership. Check club access."),
+      };
+    }
+
+    const { error: linkError } = await supabase
+      .from("drivers")
+      .update({ membership_id })
+      .eq("club_id", club_id)
+      .is("membership_id", null)
+      .eq("created_by", user_id);
+
+    if (linkError) {
+      console.warn("activateHouseholdMembershipFromProduct link drivers error:", linkError);
+    }
+
+    return { data, error: null };
+  } catch (err) {
+    console.error("activateHouseholdMembershipFromProduct error:", err);
+    return { data: null, error: err };
+  }
+}
+
+/**
+ * Join flow: RPC first, then client activation if still non_member (no paywall yet).
+ */
+export async function applyMembershipJoinAndActivate({
+  club_slug,
+  membership_product_id,
+  membership_id,
+  club_id,
+  user_id,
+  product,
+}) {
+  const rpcResult = await applyMembership({
+    action: "join",
+    club_slug,
+    membership_product_id,
+  });
+
+  if (rpcResult.error) {
+    return rpcResult;
+  }
+
+  if (!membership_id || !user_id || !product) {
+    return rpcResult;
+  }
+
+  const { data: row, error: readError } = await supabase
+    .from("household_memberships")
+    .select("membership_type")
+    .eq("id", membership_id)
+    .eq("user_id", user_id)
+    .maybeSingle();
+
+  if (readError) {
+    console.warn("applyMembershipJoinAndActivate read error:", readError);
+    return rpcResult;
+  }
+
+  if (row?.membership_type && row.membership_type !== "non_member") {
+    return rpcResult;
+  }
+
+  return activateHouseholdMembershipFromProduct({
+    membership_id,
+    club_id,
+    user_id,
+    product,
+  });
+}
+
 export async function upgradeToFamilyMembership({
   membership_id,
   club_id,

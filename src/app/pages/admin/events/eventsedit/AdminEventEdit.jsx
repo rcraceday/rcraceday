@@ -37,10 +37,12 @@ import {
   applyEventTypeDefaults,
   applyNominationsFromTypeDefaults,
   dayDiffBetweenDates,
+  emptyEventDefaults,
   findEventType,
   getEventAnchorDate,
   nominationsNeedAutofill,
   normalizeDayRecord,
+  normalizeEventPricing,
   shiftEventNominationDates,
 } from "@app/pages/admin/events/eventDefaults";
 import { useTranslation } from "@/app/i18n/I18nContext";
@@ -49,6 +51,7 @@ import {
   isoToDatetimeLocal,
   mergeNominationFieldsFromDom,
 } from "@/app/lib/eventDatetime";
+import { loadTrackAvailableClasses } from "@/app/lib/clubTrackClasses";
 
 const EVENT_EDIT_SELECT =
   "*, pricing, late_entries_enabled, late_fee_activation, late_entries_close";
@@ -113,6 +116,7 @@ const initialEventState = {
   club_requirements: [],
 
   available_classes: [],
+  pricing: normalizeEventPricing(emptyEventDefaults.pricing),
 };
 
 export default function AdminEventEdit() {
@@ -137,10 +141,25 @@ export default function AdminEventEdit() {
   const [sendingReminderNotifications, setSendingReminderNotifications] = useState(false);
   const [sendNotice, setSendNotice] = useState(null);
   const eventDataRef = useRef(eventData);
+  const appliedDefaultsKeyRef = useRef(null);
 
   useEffect(() => {
     eventDataRef.current = eventData;
   }, [eventData]);
+
+  const applyNewEventTypeDefaults = (prev, typeValue, trackId) => {
+    const typeRow = findEventType(eventTypes, typeValue);
+    if (!typeRow || !trackId) return prev;
+    appliedDefaultsKeyRef.current = `${typeValue}:${trackId}`;
+    return {
+      ...applyEventTypeDefaults(
+        { ...prev, event_type: typeValue, track: trackId },
+        typeRow,
+        trackId
+      ),
+      nominations_customized: prev.nominations_customized,
+    };
+  };
 
   // LOAD CLUB FOR NEW EVENT
   useEffect(() => {
@@ -266,6 +285,7 @@ const normalizedDays = Array.isArray(data.days)
                 ? data.class_limit ?? 3
                 : null,
           available_classes: [],
+          pricing: normalizeEventPricing(data.pricing),
         });
 
         setLoading(false);
@@ -320,6 +340,18 @@ const normalizedDays = Array.isArray(data.days)
     });
   }, [eventTypes, isNew]);
 
+  // New event: type + track can be set before club_event_types finishes loading.
+  useEffect(() => {
+    if (!isNew || !eventTypes.length) return;
+
+    setEventData((prev) => {
+      if (!prev.event_type || !prev.track) return prev;
+      const key = `${prev.event_type}:${prev.track}`;
+      if (appliedDefaultsKeyRef.current === key) return prev;
+      return applyNewEventTypeDefaults(prev, prev.event_type, prev.track);
+    });
+  }, [eventTypes, isNew]);
+
   // LOAD TRACKS
   useEffect(() => {
     if (!eventData.club_id) return;
@@ -343,34 +375,18 @@ const normalizedDays = Array.isArray(data.days)
   const loadClassesForTrack = async (trackId) => {
     if (!trackId) return [];
 
-    if (trackClassCache[trackId]) return trackClassCache[trackId];
+    const cached = trackClassCache[trackId];
+    if (cached?.version === "v3") return cached.classes;
 
-    try {
-      const { data } = await supabase
-        .from("club_track_classes")
-        .select(`
-          class_id,
-          club_classes (
-            id,
-            name,
-            description,
-            order_index
-          )
-        `)
-        .eq("track_id", trackId)
-        .order("order_index", { foreignTable: "club_classes" });
+    const clubId = eventDataRef.current?.club_id || club?.id;
+    const classes = await loadTrackAvailableClasses(supabase, { trackId, clubId });
 
-      const classes = (data || []).map((row) => row.club_classes);
+    setTrackClassCache((prev) => ({
+      ...prev,
+      [trackId]: { version: "v3", classes },
+    }));
 
-      setTrackClassCache((prev) => ({
-        ...prev,
-        [trackId]: classes,
-      }));
-
-      return classes;
-    } catch {
-      return [];
-    }
+    return classes;
   };
 
   // AUTO-SET TRACK IF ONLY ONE EXISTS
@@ -381,8 +397,7 @@ const normalizedDays = Array.isArray(data.days)
     setEventData((prev) => {
       const next = { ...prev, track: trackId };
       if (!isNew || !prev.event_type) return next;
-      const typeRow = findEventType(eventTypes, prev.event_type);
-      return typeRow ? applyEventTypeDefaults(next, typeRow, trackId) : next;
+      return applyNewEventTypeDefaults(next, prev.event_type, trackId);
     });
   }, [tracks, eventData.track, isNew, eventTypes]);
 
@@ -408,7 +423,7 @@ const normalizedDays = Array.isArray(data.days)
     return () => {
       mounted = false;
     };
-  }, [eventData.track]);
+  }, [eventData.track, eventData.club_id, club?.id]);
 
   // FIELD CHANGE HANDLER
   const nominationScheduleFields = new Set([
@@ -422,6 +437,10 @@ const normalizedDays = Array.isArray(data.days)
   const handleFieldChange = (field, value) => {
     setEventData((prev) => {
       let next = { ...prev, [field]: value };
+
+      if (field === "pricing") {
+        next.pricing = normalizeEventPricing(value);
+      }
 
       if (nominationScheduleFields.has(field)) {
         next.nominations_customized = true;
@@ -459,14 +478,8 @@ const normalizedDays = Array.isArray(data.days)
 
       const typeValue = field === "event_type" ? value : next.event_type;
       const trackId = field === "track" ? value : next.track;
-      const typeRow = findEventType(eventTypes, typeValue);
 
-      if (!typeRow || !trackId) return next;
-
-      return {
-        ...applyEventTypeDefaults(next, typeRow, trackId),
-        nominations_customized: next.nominations_customized,
-      };
+      return applyNewEventTypeDefaults(next, typeValue, trackId);
     });
   };
 

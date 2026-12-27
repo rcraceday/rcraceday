@@ -49,6 +49,7 @@ export default function ClubProvider({ children }) {
     "api",
     "static",
     "assets",
+    "platform",
     "find-club",
     "launch",
     "forgot-password",
@@ -81,7 +82,8 @@ export default function ClubProvider({ children }) {
   const [loadingClub, setLoadingClub] = useState(true);
 
   // ⭐ Memoized function to load club data
-  const loadClub = useCallback(async () => {
+  const loadClub = useCallback(async (options = {}) => {
+    const silent = options.silent === true;
     if (!clubSlug) {
       setClub(null);
       setLoadingClub(false);
@@ -89,7 +91,9 @@ export default function ClubProvider({ children }) {
       return;
     }
 
-    setLoadingClub(true);
+    if (!silent) {
+      setLoadingClub(true);
+    }
     console.log("🔄 Loading club data for slug:", clubSlug);
 
     try {

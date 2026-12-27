@@ -9,7 +9,6 @@ import {
   emptyAdminPermissions,
   fetchClubAdminGrantsForClub,
   hasAnyPermission,
-  isFullProfileAdmin,
   normalizeAdminPermissions,
   permissionsFromPreset,
   targetHasProtectedClubAdmin,
@@ -34,43 +33,19 @@ const bannerStyle = (kind) => ({
   fontSize: "14px",
 });
 
-function mergeAdminRows(grants, profilesById, legacyFullAdminIds) {
-  const byUser = new Map();
-
-  (grants || []).forEach((grant) => {
-    byUser.set(grant.user_id, {
+function mergeAdminRows(grants, profilesById) {
+  return (grants || [])
+    .map((grant) => ({
       userId: grant.user_id,
       grantId: grant.id,
       permissions: normalizeAdminPermissions(grant.permissions),
-      legacyFullAdmin: false,
       profile: profilesById[grant.user_id] || null,
+    }))
+    .sort((a, b) => {
+      const nameA = displayNameFromProfile(a.profile, a.profile?.email || "");
+      const nameB = displayNameFromProfile(b.profile, b.profile?.email || "");
+      return nameA.localeCompare(nameB);
     });
-  });
-
-  legacyFullAdminIds.forEach((userId) => {
-    const existing = byUser.get(userId);
-    if (existing) {
-      byUser.set(userId, {
-        ...existing,
-        legacyFullAdmin: true,
-        permissions: permissionsFromPreset("full"),
-      });
-      return;
-    }
-    byUser.set(userId, {
-      userId,
-      grantId: null,
-      permissions: permissionsFromPreset("full"),
-      legacyFullAdmin: true,
-      profile: profilesById[userId] || null,
-    });
-  });
-
-  return Array.from(byUser.values()).sort((a, b) => {
-    const nameA = displayNameFromProfile(a.profile, a.profile?.email || "");
-    const nameB = displayNameFromProfile(b.profile, b.profile?.email || "");
-    return nameA.localeCompare(nameB);
-  });
 }
 
 export default function ClubAdminGrantsPanel({ focusUserId = null } = {}) {
@@ -145,54 +120,40 @@ export default function ClubAdminGrantsPanel({ focusUserId = null } = {}) {
       );
       setMissingTable(tableMissing);
 
-      const { data: memberships, error: membershipError } = await supabase
-        .from("household_memberships")
-        .select("user_id")
-        .eq("club_id", club.id)
-        .not("user_id", "is", null);
-
-      if (membershipError) {
-        setError(membershipError.message);
-        setLoading(false);
-        return;
-      }
-
-      const memberUserIds = (memberships || []).map((m) => m.user_id).filter(Boolean);
-      let legacyFullAdminIds = [];
-      if (memberUserIds.length) {
-        const { data: adminProfiles, error: profileError } = await supabase
-          .from("profiles")
-          .select("id, first_name, last_name, email, role")
-          .in("id", memberUserIds)
-          .eq("role", "admin");
-        if (profileError) {
-          setError(profileError.message);
-          setLoading(false);
-          return;
-        }
-        legacyFullAdminIds = (adminProfiles || []).map((p) => p.id);
-      }
-
       const grantUserIds = (grants || []).map((g) => g.user_id);
-      const allUserIds = Array.from(new Set([...grantUserIds, ...legacyFullAdminIds]));
+      const allUserIds = Array.from(new Set(grantUserIds));
 
       let profilesById = {};
       if (allUserIds.length) {
+        const { data: memberships } = await supabase
+          .from("household_memberships")
+          .select("user_id, email, primary_first_name, primary_last_name")
+          .eq("club_id", club.id)
+          .in("user_id", allUserIds);
+
+        (memberships || []).forEach((hm) => {
+          if (!hm.user_id) return;
+          profilesById[hm.user_id] = {
+            id: hm.user_id,
+            email: hm.email,
+            primary_first_name: hm.primary_first_name,
+            primary_last_name: hm.primary_last_name,
+          };
+        });
+
         const { data: profiles, error: profilesError } = await supabase
           .from("profiles")
           .select("id, first_name, last_name, email, role")
           .in("id", allUserIds);
         if (profilesError) {
-          setError(profilesError.message);
-          setLoading(false);
-          return;
+          console.warn("ClubAdminGrantsPanel profiles", profilesError);
         }
         (profiles || []).forEach((p) => {
-          profilesById[p.id] = p;
+          profilesById[p.id] = { ...profilesById[p.id], ...p };
         });
       }
 
-      let merged = mergeAdminRows(grants, profilesById, legacyFullAdminIds);
+      let merged = mergeAdminRows(grants, profilesById);
       if (focusUserId) {
         merged = merged.filter((row) => row.userId === focusUserId);
       }
@@ -349,17 +310,6 @@ export default function ClubAdminGrantsPanel({ focusUserId = null } = {}) {
     return upsertError;
   };
 
-  const syncLegacyRole = async (userId, permissions) => {
-    if (!isFullProfileAdmin(profile)) return null;
-    const makeFull = ADMIN_PERMISSION_KEYS.every((key) => permissions[key]);
-    const nextRole = makeFull ? "admin" : "member";
-    const { error: roleError } = await supabase
-      .from("profiles")
-      .update({ role: nextRole })
-      .eq("id", userId);
-    return roleError;
-  };
-
   const handleAdd = async () => {
     if (!club?.id) return;
     if (!selectedAddUserId) {
@@ -383,13 +333,6 @@ export default function ClubAdminGrantsPanel({ focusUserId = null } = {}) {
     if (upsertError) {
       setAdding(false);
       setError(formatGrantError(upsertError));
-      return;
-    }
-
-    const roleError = await syncLegacyRole(selectedAddUserId, addPermissions);
-    if (roleError) {
-      setAdding(false);
-      setError(roleError.message);
       return;
     }
 
@@ -422,13 +365,6 @@ export default function ClubAdminGrantsPanel({ focusUserId = null } = {}) {
     if (upsertError) {
       setSavingEdit(false);
       setError(formatGrantError(upsertError));
-      return;
-    }
-
-    const roleError = await syncLegacyRole(editingUserId, editPermissions);
-    if (roleError) {
-      setSavingEdit(false);
-      setError(roleError.message);
       return;
     }
 
@@ -476,18 +412,6 @@ export default function ClubAdminGrantsPanel({ focusUserId = null } = {}) {
       if (deleteError) {
         setRemoving(false);
         setError(formatGrantError(deleteError));
-        return;
-      }
-    }
-
-    if (row.legacyFullAdmin && isFullProfileAdmin(profile)) {
-      const { error: roleError } = await supabase
-        .from("profiles")
-        .update({ role: "member" })
-        .eq("id", row.userId);
-      if (roleError) {
-        setRemoving(false);
-        setError(roleError.message);
         return;
       }
     }
@@ -618,9 +542,7 @@ export default function ClubAdminGrantsPanel({ focusUserId = null } = {}) {
                         {email}
                       </div>
                       <div style={{ fontSize: "12px", color: "#9CA3AF", marginTop: "6px" }}>
-                        {row.legacyFullAdmin
-                          ? t("admin.userSettings.legacyFullBadge")
-                          : presetLabel}
+                        {presetLabel}
                       </div>
                     </div>
                     <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>

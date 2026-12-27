@@ -20,7 +20,13 @@ create policy "club_event_types_update_admin"
   on public.club_event_types
   for update
   to authenticated
-  using (public.user_is_club_admin())
-  with check (public.user_is_club_admin());
+  using (
+    public.user_has_club_admin_permission(club_id, 'settings')
+    or public.user_has_club_admin_permission(club_id, 'events')
+  )
+  with check (
+    public.user_has_club_admin_permission(club_id, 'settings')
+    or public.user_has_club_admin_permission(club_id, 'events')
+  );
 
 notify pgrst, 'reload schema';

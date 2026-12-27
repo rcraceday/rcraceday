@@ -14,6 +14,7 @@ import {
 } from "@/app/lib/publicAuthRedirect";
 import { clearClubScopedClientState } from "@/app/lib/clubClientCache";
 import { isMembershipAppAccessSuspended } from "@/app/lib/driverAccessRestriction";
+import { isPlatformSuperuser } from "@/app/lib/adminPermissions";
 import AppAccessRestricted from "@/app/pages/app/AppAccessRestricted";
 
 export default function ProtectedAppRoute({ children, admin = false }) {
@@ -49,8 +50,10 @@ export default function ProtectedAppRoute({ children, admin = false }) {
     };
   }, [loadingUser, session?.user]);
 
+  const platformSuperuser = isPlatformSuperuser(profile);
+
   useEffect(() => {
-    if (loadingUser || loadingClub || loadingMembership) return;
+    if (loadingUser || loadingClub || loadingMembership || loadingProfile) return;
     if (!session?.user?.id || !club?.id || !clubSlug) return;
 
     const hasActiveClubMembership =
@@ -58,7 +61,7 @@ export default function ProtectedAppRoute({ children, admin = false }) {
       membership.club_id === club.id &&
       membership.status === "active";
 
-    if (!hasActiveClubMembership) {
+    if (!hasActiveClubMembership && !platformSuperuser) {
       clearClubScopedClientState({
         clubId: club.id,
         clubSlug,
@@ -69,6 +72,8 @@ export default function ProtectedAppRoute({ children, admin = false }) {
     loadingUser,
     loadingClub,
     loadingMembership,
+    loadingProfile,
+    platformSuperuser,
     session?.user?.id,
     club?.id,
     clubSlug,
@@ -96,11 +101,7 @@ export default function ProtectedAppRoute({ children, admin = false }) {
     );
   }
 
-  if (
-    loadingClub ||
-    loadingMembership ||
-    (admin && (loadingProfile || loadingAdminAccess))
-  ) {
+  if (loadingClub || loadingMembership || loadingProfile || (admin && loadingAdminAccess)) {
     return (
       <div style={{ padding: "24px", textAlign: "center" }}>
         Checking access…
@@ -108,12 +109,13 @@ export default function ProtectedAppRoute({ children, admin = false }) {
     );
   }
 
-  if (
-    !membership ||
-    !club?.id ||
-    membership.club_id !== club.id ||
-    membership.status !== "active"
-  ) {
+  const hasActiveClubMembership =
+    membership &&
+    club?.id &&
+    membership.club_id === club.id &&
+    membership.status === "active";
+
+  if (!platformSuperuser && !hasActiveClubMembership) {
     return (
       <Navigate to={publicClaimMembershipPath(clubSlug, safeReturnTo)} replace />
     );
@@ -123,7 +125,7 @@ export default function ProtectedAppRoute({ children, admin = false }) {
     return <Navigate to={`/${clubSlug}/app`} replace state={{ adminDenied: true }} />;
   }
 
-  if (!admin && isMembershipAppAccessSuspended(membership)) {
+  if (!admin && !platformSuperuser && isMembershipAppAccessSuspended(membership)) {
     return <AppAccessRestricted />;
   }
 

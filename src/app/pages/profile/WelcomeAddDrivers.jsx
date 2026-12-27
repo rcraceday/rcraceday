@@ -49,7 +49,8 @@ export default function WelcomeAddDrivers() {
 
   const afterWelcomePath = () => safeWelcomeReturnTo || clubAppHome;
 
-  function handleWelcomeContinue() {
+  async function handleWelcomeContinue() {
+    await refreshDrivers();
     if (hasDriversAtOtherClubs) {
       navigate(clubDriverSetupPath(clubSlug, safeWelcomeReturnTo), { replace: true });
       return;
@@ -492,7 +493,7 @@ export default function WelcomeAddDrivers() {
                 <div className="flex flex-col gap-3">
                   <Button
                     type="button"
-                    onClick={handleWelcomeContinue}
+                    onClick={() => void handleWelcomeContinue()}
                     className="w-full py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
                   >
                     {t("drivers.welcomeContinueToApp")}

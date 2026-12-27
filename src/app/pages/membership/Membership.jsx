@@ -3,6 +3,7 @@
 import { IdentificationIcon } from "@heroicons/react/24/solid";
 import { useOutletContext, useParams } from "react-router-dom";
 import { useMembership } from "@/app/providers/MembershipProvider";
+import { useMembershipCheckoutReturn } from "@/app/pages/membership/useMembershipCheckoutReturn";
 import useTheme from "@/app/providers/useTheme";
 import PageTitle from "@/components/ui/PageTitle";
 import BackNavButton from "@/components/ui/BackNavButton";
@@ -14,7 +15,11 @@ import MemberView from "./membership-sections/MemberView";
 export default function Membership() {
   const { club } = useOutletContext();
   const { clubSlug } = useParams();
-  const { membership, loadingMembership } = useMembership();
+  const { membership, loadingMembership, refreshMembership } = useMembership();
+  const { checkoutMessage } = useMembershipCheckoutReturn({
+    clubSlug,
+    onSuccess: refreshMembership,
+  });
   const { palette } = useTheme();
   const { t } = useTranslation();
 
@@ -35,6 +40,9 @@ export default function Membership() {
         }
       />
 
+      {checkoutMessage && (
+        <p className="text-sm text-text-muted text-center px-4">{checkoutMessage}</p>
+      )}
       {loadingMembership ? (
         <main className="app-page-main">
           <p className="text-sm text-text-muted text-center">
