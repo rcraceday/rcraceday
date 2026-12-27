@@ -155,6 +155,7 @@ export default {
     editMembersDrivers: "Modifier membres et pilotes",
     upgradeFamily: "Passer à l'adhésion familiale",
     expiresOn: "Expire le",
+    expiredOn: "Expiré le",
     statusTitle: "Statut d'adhésion",
     loadingMembership: "Chargement de l'adhésion…",
     noMembershipFound: "Aucune adhésion trouvée.",

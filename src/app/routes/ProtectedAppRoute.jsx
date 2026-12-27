@@ -16,6 +16,7 @@ import { clearClubScopedClientState } from "@/app/lib/clubClientCache";
 import { isMembershipAppAccessSuspended } from "@/app/lib/driverAccessRestriction";
 import { isPlatformSuperuser } from "@/app/lib/adminPermissions";
 import AppAccessRestricted from "@/app/pages/app/AppAccessRestricted";
+import { isMembershipAppRoute } from "@/app/lib/membershipPitchDismissal";
 
 export default function ProtectedAppRoute({ children, admin = false }) {
   const { session, loadingUser } = useAuth();
@@ -109,13 +110,16 @@ export default function ProtectedAppRoute({ children, admin = false }) {
     );
   }
 
-  const hasActiveClubMembership =
-    membership &&
-    club?.id &&
-    membership.club_id === club.id &&
-    membership.status === "active";
+  const hasLinkedClubMembership =
+    membership && club?.id && membership.club_id === club.id;
 
-  if (!platformSuperuser && !hasActiveClubMembership) {
+  const hasActiveClubMembership =
+    hasLinkedClubMembership && membership.status === "active";
+
+  const allowMembershipSelfService =
+    hasLinkedClubMembership && isMembershipAppRoute(location.pathname);
+
+  if (!platformSuperuser && !hasActiveClubMembership && !allowMembershipSelfService) {
     return (
       <Navigate to={publicClaimMembershipPath(clubSlug, safeReturnTo)} replace />
     );

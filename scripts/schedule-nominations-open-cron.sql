@@ -1,5 +1,5 @@
--- Automatic nominations-open, nomination-reminder, and club-news delivery.
--- Invokes process-nominations-open every minute via pg_cron + pg_net.
+-- Automatic nominations-open, nomination-reminder, club-news, and membership-renewal delivery.
+-- Invokes process-nominations-open every minute via pg_cron + pg_net (empty body runs all job types).
 --
 -- Prerequisites:
 --   1. process-nominations-open-notifications.sql

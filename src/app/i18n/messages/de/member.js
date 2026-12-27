@@ -155,6 +155,7 @@ export default {
     editMembersDrivers: "Mitglieder & Fahrer bearbeiten",
     upgradeFamily: "Auf Familienmitgliedschaft upgraden",
     expiresOn: "Läuft ab am",
+    expiredOn: "Abgelaufen am",
     statusTitle: "Mitgliedschaftsstatus",
     loadingMembership: "Mitgliedschaft wird geladen…",
     noMembershipFound: "Keine Mitgliedschaft gefunden.",

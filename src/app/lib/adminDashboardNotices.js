@@ -1,6 +1,7 @@
 import { supabase } from "@/supabaseClient";
 import { richTextToPlainText } from "@/app/lib/richText";
 import { getEventAnchorDate } from "@app/pages/admin/adminDashboardMetrics";
+import { isMembershipPastEnd } from "@/app/lib/membershipTermStatus";
 
 function daysUntil(date) {
   if (!date) return null;
@@ -82,7 +83,7 @@ export async function loadAdminSystemNotices(clubId, clubSlug) {
       "Member";
     const editPath = `/${clubSlug}/app/admin/membership/${row.id}`;
 
-    if ((row.status || "").toLowerCase() === "expired") {
+    if ((row.status || "").toLowerCase() === "expired" || isMembershipPastEnd(row, now)) {
       notices.push({
         id: `expired-${row.id}`,
         severity: "warning",

@@ -17,6 +17,8 @@ import RemoveClubUserPanel from "@/app/pages/admin/components/RemoveClubUserPane
 import ClubAdminGrantsPanel from "@/app/pages/admin/components/ClubAdminGrantsPanel";
 import { useAdminAccess } from "@/app/providers/AdminAccessProvider";
 import { displayNameFromMembershipRow } from "@/app/lib/membershipDisplayName";
+import { triggerMembershipRenewalProcessing } from "@/app/lib/userNotifications";
+import { formatEdgeFunctionInvokeError } from "@/app/lib/edgeFunctionErrors";
 
 const STATUS_OPTIONS = [
   { value: "active", label: "Active" },
@@ -65,6 +67,8 @@ export default function AdminMembershipEdit() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const [sendingRenewalNotice, setSendingRenewalNotice] = useState(false);
+  const [renewalSendNotice, setRenewalSendNotice] = useState("");
 
   const typeOptions =
     club?.membership_type_configs?.length > 0
@@ -126,6 +130,65 @@ export default function AdminMembershipEdit() {
   const updateHousehold = (field, value) => {
     setHousehold((prev) => ({ ...prev, [field]: value }));
   };
+
+  async function handleSendRenewalNotificationNow() {
+    if (isNew || !id) {
+      setError("Save the household first, then send a renewal notice.");
+      return;
+    }
+    if (!household.user_id) {
+      setError("Link an account (user_id) before sending renewal notifications.");
+      return;
+    }
+    if (household.is_life_member) {
+      setError("Life members do not receive automated renewal reminders.");
+      return;
+    }
+    setSendingRenewalNotice(true);
+    setRenewalSendNotice("");
+    setError("");
+    try {
+      const { data, error: fnError } = await triggerMembershipRenewalProcessing(supabase, {
+        membershipId: id,
+        clubId: club?.id,
+        force: true,
+      });
+      if (fnError) {
+        setError(
+          formatEdgeFunctionInvokeError(fnError, "process-nominations-open") ||
+            "Could not send renewal notification. Check Edge Function logs."
+        );
+        return;
+      }
+      if (data?.error) {
+        setError(String(data.error));
+        return;
+      }
+      const row = Array.isArray(data?.summary)
+        ? data.summary.find((item) => item?.type === "membership_renewal") || data.summary[0]
+        : null;
+      if (!row) {
+        setRenewalSendNotice(
+          "No alert sent — set an end date within 30 days (or expired), save, then try again."
+        );
+        return;
+      }
+      if ((row.delivered ?? 0) === 0) {
+        const note = row.pushNote ? ` Push: ${row.pushNote}` : "";
+        setRenewalSendNotice(
+          `No deliveries (${row.kind || "n/a"}). Check renewal + in-app/push/email prefs on the member account.${note}`
+        );
+        return;
+      }
+      const pushExtra =
+        row.push === 0 && row.pushNote ? ` Push note: ${row.pushNote}.` : "";
+      setRenewalSendNotice(
+        `Sent (${row.kind || "renewal"}). Chat: ${row.clubMessage ?? 0}. Notifications: ${row.inApp ?? 0}. Email: ${row.email ?? 0}. Push: ${row.push ?? 0}.${pushExtra}`
+      );
+    } finally {
+      setSendingRenewalNotice(false);
+    }
+  }
 
   async function handleSaveHousehold() {
     if (!club?.id) return;
@@ -465,6 +528,30 @@ export default function AdminMembershipEdit() {
             </div>
           </div>
         </CMSCard>
+
+        {!isNew && household.user_id && !household.is_life_member && household.end_date ? (
+          <CMSCard title="Renewal notifications">
+            <div style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 8 }}>
+              <p style={cmsLayout.muted}>
+                Test the automated renewal alert (30-day, 7-day, or expired) for this linked
+                account. The member’s notification preferences still apply.
+              </p>
+              {renewalSendNotice ? (
+                <p style={{ ...cmsLayout.muted, margin: 0 }}>{renewalSendNotice}</p>
+              ) : null}
+              <div>
+                <CMSButton
+                  type="button"
+                  variant="secondary"
+                  disabled={sendingRenewalNotice}
+                  onClick={handleSendRenewalNotificationNow}
+                >
+                  {sendingRenewalNotice ? "Sending…" : "Send renewal notification now"}
+                </CMSButton>
+              </div>
+            </div>
+          </CMSCard>
+        ) : null}
 
         {!isNew && household.user_id && (
           <RemoveClubUserPanel

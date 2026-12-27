@@ -63,8 +63,10 @@ export function clubNewsChannelsForMember(membership) {
  * Ask the server to send scheduled alerts (nominations open, reminders, club news).
  * @param {object} [options]
  * @param {boolean} [options.force] - Re-send even if already marked notified (admin retry).
- * @param {string} [options.type] - nominations_open | nominations_reminder | club_news
+ * @param {string} [options.type] - nominations_open | nominations_reminder | club_news | membership_renewal
  * @param {string} [options.newsId]
+ * @param {string} [options.membershipId] - single household for renewal test/resend
+ * @param {string} [options.clubId] - optional club scope for renewal batch
  */
 export async function triggerNominationsOpenProcessing(supabase, eventId = null, options = {}) {
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -92,6 +94,8 @@ export async function triggerNominationsOpenProcessing(supabase, eventId = null,
   const body = {
     ...(eventId ? { eventId } : {}),
     ...(options.newsId ? { newsId: options.newsId } : {}),
+    ...(options.membershipId ? { membershipId: options.membershipId } : {}),
+    ...(options.clubId ? { clubId: options.clubId } : {}),
     ...(options.force ? { force: true } : {}),
     ...(options.type ? { type: options.type } : {}),
   };
@@ -127,6 +131,21 @@ export async function triggerNominationsOpenProcessing(supabase, eventId = null,
       },
     };
   }
+}
+
+/**
+ * Run membership renewal alerts for one household (admin test) or a cron batch via the edge job.
+ */
+export async function triggerMembershipRenewalProcessing(
+  supabase,
+  { membershipId = null, clubId = null, force = false } = {}
+) {
+  return triggerNominationsOpenProcessing(supabase, null, {
+    type: "membership_renewal",
+    ...(membershipId ? { membershipId } : {}),
+    ...(clubId ? { clubId } : {}),
+    force,
+  });
 }
 
 /**

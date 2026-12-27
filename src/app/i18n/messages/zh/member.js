@@ -149,6 +149,7 @@ export default {
     editMembersDrivers: "编辑成员与车手",
     upgradeFamily: "升级为家庭会员",
     expiresOn: "到期日",
+    expiredOn: "已于",
     statusTitle: "会员状态",
     loadingMembership: "正在加载会员信息…",
     noMembershipFound: "未找到会员资格。",

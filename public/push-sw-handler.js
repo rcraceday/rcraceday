@@ -28,19 +28,30 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const targetUrl = event.notification.data?.url || "/";
+  const absolute =
+    targetUrl.startsWith("http")
+      ? targetUrl
+      : new URL(targetUrl, self.location.origin).href;
 
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
-      const absolute =
-        targetUrl.startsWith("http") ? targetUrl : new URL(targetUrl, self.location.origin).href;
-
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (clients) => {
       for (const client of clients) {
-        if (client.url === absolute && "focus" in client) {
-          return client.focus();
+        if ("navigate" in client) {
+          try {
+            const next = await client.navigate(absolute);
+            if (next && "focus" in next) {
+              return next.focus();
+            }
+            if ("focus" in client) {
+              return client.focus();
+            }
+          } catch {
+            /* try another client or openWindow */
+          }
         }
       }
       for (const client of clients) {
-        if (client.url.includes(targetUrl) && "focus" in client) {
+        if (client.url === absolute && "focus" in client) {
           return client.focus();
         }
       }

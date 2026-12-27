@@ -8,6 +8,11 @@ import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import ClubMemberBadgeImage from "@/components/ClubMemberBadgeImage";
 import { useTranslation } from "@/app/i18n/I18nContext";
+import {
+  isMembershipPastEnd,
+  membershipDisplayStatus,
+  parseMembershipEndDate,
+} from "@/app/lib/membershipTermStatus";
 
 function membershipTypeLabel(membership, t) {
   const key = (membership?.membership_type || "").toLowerCase();
@@ -17,17 +22,16 @@ function membershipTypeLabel(membership, t) {
   return t("membershipUi.typeGeneric");
 }
 
-function statusLabel(membership, t) {
-  const key = (membership?.status || "").toLowerCase();
+function statusLabel(displayStatus, t) {
+  const key = (displayStatus || "").toLowerCase();
   if (key === "expired") return t("membershipUi.statusExpired");
   if (key === "active" || key === "current") return t("membershipUi.statusActive");
-  return membership?.status || t("membershipUi.statusActive");
+  return displayStatus || t("membershipUi.statusActive");
 }
 
 function formatExpiry(endDate) {
-  if (!endDate) return null;
-  const d = new Date(endDate);
-  if (Number.isNaN(d.getTime())) return null;
+  const d = parseMembershipEndDate(endDate);
+  if (!d) return null;
   return d.toLocaleDateString(undefined, {
     day: "numeric",
     month: "short",
@@ -63,9 +67,10 @@ export default function MemberView({ brand, club, membership }) {
   const firstName = primaryMember?.first_name;
   const isLifeMember = membership?.is_life_member === true;
   const showUpgradeToFamily = canUpgradeMembershipToFamily(membership?.membership_type);
+  const pastEnd = isMembershipPastEnd(membership);
   const expiryText = formatExpiry(membership?.end_date);
 
-  const statusKey = (membership?.status || "").toLowerCase();
+  const statusKey = membershipDisplayStatus(membership);
   const statusPillClass =
     statusKey === "expired"
       ? "bg-slate-100 text-slate-600"
@@ -110,13 +115,13 @@ export default function MemberView({ brand, club, membership }) {
             {membershipTypeLabel(membership, t)}
           </span>
           <span className={`text-xs font-semibold px-3 py-1 rounded-full ${statusPillClass}`}>
-            {statusLabel(membership, t)}
+            {statusLabel(statusKey, t)}
           </span>
         </div>
 
         {expiryText && !isLifeMember && (
           <p className="text-sm text-text-muted m-0">
-            {t("membershipUi.expiresOn")} {expiryText}
+            {pastEnd ? t("membershipUi.expiredOn") : t("membershipUi.expiresOn")} {expiryText}
           </p>
         )}
 

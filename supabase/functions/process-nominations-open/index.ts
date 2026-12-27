@@ -15,6 +15,7 @@ type NotificationPrefs = {
   email_enabled?: boolean;
   push_enabled?: boolean;
   nominations_open_enabled?: boolean;
+  membership_renewal_enabled?: boolean;
   track_ids?: string[] | null;
 };
 
@@ -32,6 +33,10 @@ function normalizePrefs(raw: unknown): NotificationPrefs {
     nominations_open_enabled:
       typeof source.nominations_open_enabled === "boolean"
         ? source.nominations_open_enabled
+        : true,
+    membership_renewal_enabled:
+      typeof source.membership_renewal_enabled === "boolean"
+        ? source.membership_renewal_enabled
         : true,
     track_ids:
       trackIds === null || trackIds === undefined
@@ -91,6 +96,78 @@ function channelsForBroadcast(membership: { notification_preferences?: unknown }
     push: !!prefs.push_enabled,
   };
 }
+function channelsForMembershipRenewal(membership: { notification_preferences?: unknown }) {
+  const prefs = normalizePrefs(membership.notification_preferences);
+  const renewal = prefs.membership_renewal_enabled !== false;
+  return {
+    inApp: !!(prefs.in_app_enabled && renewal),
+    email: !!(prefs.email_enabled && renewal),
+    push: !!(prefs.push_enabled && renewal),
+  };
+}
+
+function calendarDayUtc(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+function daysUntilEndDate(endDate: string | null | undefined): number | null {
+  if (!endDate) return null;
+  const iso = String(endDate).slice(0, 10);
+  const end = new Date(`${iso}T12:00:00.000Z`);
+  if (Number.isNaN(end.getTime())) return null;
+  const todayMid = new Date(`${calendarDayUtc(new Date())}T12:00:00.000Z`);
+  return Math.round((end.getTime() - todayMid.getTime()) / 86400000);
+}
+
+function endDateKey(endDate: string | null | undefined): string {
+  return endDate ? String(endDate).slice(0, 10) : "";
+}
+
+type RenewalAlertKind = "expiring_30" | "expiring_7" | "expired";
+
+function pickRenewalAlert(membership: {
+  end_date?: string | null;
+  status?: string | null;
+  membership_renewal_notified?: Record<string, string> | null;
+  is_life_member?: boolean;
+}): RenewalAlertKind | null {
+  if (membership.is_life_member === true) return null;
+  const status = String(membership.status || "active").toLowerCase();
+  const days = daysUntilEndDate(membership.end_date ?? null);
+  const key = endDateKey(membership.end_date ?? null);
+  if (days == null || !key) return null;
+  const notified = membership.membership_renewal_notified || {};
+
+  if (days < 0 || status === "expired") {
+    if (notified.expired === key) return null;
+    return "expired";
+  }
+  if (days <= 7) {
+    if (notified.expiring_7 === key) return null;
+    return "expiring_7";
+  }
+  if (days <= 30) {
+    if (notified.expiring_30 === key) return null;
+    return "expiring_30";
+  }
+  return null;
+}
+
+function renewalAlertForForce(membership: {
+  end_date?: string | null;
+  status?: string | null;
+  is_life_member?: boolean;
+}): RenewalAlertKind | null {
+  if (membership.is_life_member === true) return null;
+  const status = String(membership.status || "active").toLowerCase();
+  const days = daysUntilEndDate(membership.end_date ?? null);
+  if (days == null) return null;
+  if (days < 0 || status === "expired") return "expired";
+  if (days <= 7) return "expiring_7";
+  if (days <= 30) return "expiring_30";
+  return null;
+}
+
 
 function trimKey(value: string | null | undefined): string {
   return (value || "").trim();
@@ -178,6 +255,7 @@ async function deliverToMemberships(
 ) {
   let inAppCount = 0;
   let emailCount = 0;
+  let clubMessageCount = 0;
   const pushUserIds: string[] = [];
   let eligible = 0;
 
@@ -188,6 +266,26 @@ async function deliverToMemberships(
 
     const channels = opts.channelsFor(membership);
     if (!channels.inApp && !channels.email && !channels.push) continue;
+
+    /* MEMBERSHIP_RENEWAL_CHAT */
+    const renewalOutbound =
+      opts.metadata?.type === "membership_renewal" &&
+      (channels.inApp || channels.email || channels.push);
+
+    if (renewalOutbound && membership.id) {
+      const chatBody = opts.linkPath
+        ? `${opts.body}\n\nRenew membership: ${opts.linkPath}`
+        : opts.body;
+      const { error: chatErr } = await supabase.from("club_messages").insert({
+        club_id: opts.clubId,
+        membership_id: membership.id,
+        body: chatBody,
+        sender_role: "admin",
+        sender_user_id: null,
+      });
+      if (!chatErr) clubMessageCount += 1;
+      else console.warn("club_messages insert", chatErr);
+    }
 
     if (channels.inApp && membership.user_id) {
       const { error: notifError } = await supabase.from("notifications").insert({
@@ -228,7 +326,8 @@ async function deliverToMemberships(
     const pushResult = await sendWebPushToUsers(supabase, uniquePushUserIds, {
       title: opts.title,
       body: opts.body,
-      url: opts.linkUrl,
+      /* RENEWAL_LINK_FIX */
+      url: opts.linkPath?.startsWith("/") ? opts.linkPath : opts.linkUrl,
       tag: opts.pushTag,
       type: opts.pushType,
     });
@@ -236,7 +335,14 @@ async function deliverToMemberships(
     pushNote = pushResult.note || "";
   }
 
-  return { inApp: inAppCount, email: emailCount, push: pushSent, pushNote, eligible };
+  return {
+    inApp: inAppCount,
+    email: emailCount,
+    push: pushSent,
+    pushNote,
+    eligible,
+    clubMessage: clubMessageCount,
+  };
 }
 
 serve(async (req) => {
@@ -250,6 +356,8 @@ serve(async (req) => {
 
   let eventIdFilter: string | null = null;
   let newsIdFilter: string | null = null;
+  let membershipIdFilter: string | null = null;
+  let clubIdFilter: string | null = null;
   let jobType: string | null = null;
   let forceResend = false;
   try {
@@ -266,15 +374,22 @@ serve(async (req) => {
     if (body?.force === true) {
       forceResend = true;
     }
+    if (body?.membershipId && typeof body.membershipId === "string") {
+      membershipIdFilter = body.membershipId;
+    }
+    if (body?.clubId && typeof body.clubId === "string") {
+      clubIdFilter = body.clubId;
+    }
   } catch {
     // empty body is fine
   }
 
   let authorized = isServiceAuthorized(req);
-  if (!authorized && isScheduledBatchInvoke(req, eventIdFilter, newsIdFilter, forceResend)) {
+  if (!authorized && isScheduledBatchInvoke(req, eventIdFilter, newsIdFilter, forceResend) && !membershipIdFilter) {
     authorized = true;
   }
-  if (!authorized && (eventIdFilter || newsIdFilter) && anonKey) {
+  /* CLUB_ADMIN_AUTH_V2 */
+  if (!authorized && (eventIdFilter || newsIdFilter || membershipIdFilter || clubIdFilter) && anonKey) {
     const authHeader = req.headers.get("authorization") || "";
     if (authHeader.startsWith("Bearer ")) {
       const userClient = createClient(supabaseUrl, anonKey, {
@@ -282,23 +397,50 @@ serve(async (req) => {
       });
       const { data: userData } = await userClient.auth.getUser();
       if (userData?.user) {
-        const { data: isAdmin } = await userClient.rpc("user_is_club_admin");
-        if (isAdmin) {
-          if (eventIdFilter) {
-            const { data: eventRow } = await userClient
-              .from("events")
-              .select("id")
-              .eq("id", eventIdFilter)
-              .maybeSingle();
-            if (eventRow?.id) authorized = true;
+        const { data: isSuper } = await userClient.rpc("user_is_platform_superuser");
+        const rpcCanAdminClub = async (clubId: string, permission: string) => {
+          if (!clubId) return false;
+          if (isSuper === true) return true;
+          const { data: ok } = await userClient.rpc("user_has_club_admin_permission", {
+            p_club_id: clubId,
+            p_permission: permission,
+          });
+          return ok === true;
+        };
+
+        if (eventIdFilter) {
+          const { data: eventRow } = await userClient
+            .from("events")
+            .select("id, club_id")
+            .eq("id", eventIdFilter)
+            .maybeSingle();
+          if (eventRow?.club_id && (await rpcCanAdminClub(eventRow.club_id, "events"))) {
+            authorized = true;
           }
-          if (newsIdFilter) {
-            const { data: newsRow } = await userClient
-              .from("club_news")
-              .select("id")
-              .eq("id", newsIdFilter)
-              .maybeSingle();
-            if (newsRow?.id) authorized = true;
+        }
+        if (!authorized && newsIdFilter) {
+          const { data: newsRow } = await userClient
+            .from("club_news")
+            .select("id, club_id")
+            .eq("id", newsIdFilter)
+            .maybeSingle();
+          if (newsRow?.club_id && (await rpcCanAdminClub(newsRow.club_id, "news"))) {
+            authorized = true;
+          }
+        }
+        if (!authorized && membershipIdFilter) {
+          const { data: membershipRow } = await userClient
+            .from("household_memberships")
+            .select("id, club_id")
+            .eq("id", membershipIdFilter)
+            .maybeSingle();
+          if (membershipRow?.club_id && (await rpcCanAdminClub(membershipRow.club_id, "membership"))) {
+            authorized = true;
+          }
+        }
+        if (!authorized && clubIdFilter && jobType === "membership_renewal") {
+          if (await rpcCanAdminClub(clubIdFilter, "membership")) {
+            authorized = true;
           }
         }
       }
@@ -327,6 +469,7 @@ serve(async (req) => {
     const shouldProcessOpen = !jobType || jobType === "nominations_open";
     const shouldProcessReminder = !jobType || jobType === "nominations_reminder";
     const shouldProcessNews = !jobType || jobType === "club_news";
+    const shouldProcessMembershipRenewal = !jobType || jobType === "membership_renewal";
 
     if (shouldProcessOpen) {
       let eventsQuery = supabase
@@ -510,7 +653,8 @@ serve(async (req) => {
             pushType: "nominations_reminder",
           });
 
-          const delivered = result.inApp + result.email + result.push;
+          const delivered =
+            result.inApp + result.email + result.push + (result.clubMessage || 0);
           if (delivered > 0 || result.eligible === 0) {
             const { error: markError } = await supabase
               .from("events")
@@ -614,7 +758,8 @@ serve(async (req) => {
             pushType: "club_news",
           });
 
-          const delivered = result.inApp + result.email + result.push;
+          const delivered =
+            result.inApp + result.email + result.push + (result.clubMessage || 0);
           if (delivered > 0 || result.eligible === 0) {
             const { error: markError } = await supabase
               .from("club_news")
@@ -632,6 +777,129 @@ serve(async (req) => {
             pushNote: result.pushNote,
             eligible: result.eligible,
             markedNotified: delivered > 0 || result.eligible === 0,
+          });
+        }
+      }
+    }
+
+
+    /* MEMBERSHIP_RENEWAL_JOB */
+    if (shouldProcessMembershipRenewal) {
+      let renewalQuery = supabase
+        .from("household_memberships")
+        .select(
+          "id, club_id, user_id, email, end_date, status, membership_type, is_life_member, notification_preferences, membership_renewal_notified, primary_first_name, primary_last_name"
+        )
+        .not("user_id", "is", null)
+        .neq("membership_type", "non_member")
+        .eq("is_life_member", false)
+        .not("end_date", "is", null);
+
+      if (clubIdFilter) renewalQuery = renewalQuery.eq("club_id", clubIdFilter);
+      if (membershipIdFilter) renewalQuery = renewalQuery.eq("id", membershipIdFilter);
+
+      const renewalBatch = membershipIdFilter
+        ? 1
+        : Number(Deno.env.get("MEMBERSHIP_RENEWAL_BATCH_SIZE") || "25");
+
+      const { data: renewalRows, error: renewalError } = await renewalQuery.limit(renewalBatch);
+
+      if (renewalError) {
+        console.error("membership renewal query", renewalError);
+      } else {
+        for (const membership of renewalRows || []) {
+          let kind = pickRenewalAlert(membership);
+          if (forceResend && membershipIdFilter) {
+            kind = renewalAlertForForce(membership) ?? kind ?? "expiring_7";
+          }
+          if (!kind) continue;
+
+          const days = daysUntilEndDate(membership.end_date) ?? 0;
+          let clubSlug = "";
+          let clubName = "Club";
+          if (membership.club_id) {
+            const { data: clubRow } = await supabase
+              .from("clubs")
+              .select("slug, name")
+              .eq("id", membership.club_id)
+              .maybeSingle();
+            clubSlug = clubRow?.slug ? String(clubRow.slug) : "";
+            clubName = htmlToPlainText(clubRow?.name) || clubName;
+          }
+          if (!clubSlug) {
+            console.error("membership renewal: missing club slug", membership.id, membership.club_id);
+            continue;
+          }
+          const memberName =
+            [membership.primary_first_name, membership.primary_last_name]
+              .filter(Boolean)
+              .join(" ")
+              .trim() || "Member";
+          const linkPath = `/${clubSlug}/app/membership/renew`;
+          const linkUrl = `${siteUrl}${linkPath}`;
+          const endLabel = endDateKey(membership.end_date);
+
+          let title = `${clubName}: membership renewal`;
+          let body = "";
+          if (kind === "expired") {
+            title = `${clubName}: membership expired`;
+            body = `${memberName}, your membership expired${endLabel ? ` on ${endLabel}` : ""}. Renew to stay current.`;
+          } else if (kind === "expiring_7") {
+            body = `${memberName}, your membership expires in ${days} day(s) (${endLabel}). Renew soon.`;
+          } else {
+            body = `${memberName}, your membership expires in ${days} day(s) (${endLabel}).`;
+          }
+
+          const result = await deliverToMemberships(supabase, [membership], {
+            channelsFor: (row) => channelsForMembershipRenewal(row),
+            clubId: membership.club_id,
+            title,
+            body,
+            linkPath,
+            linkUrl,
+            metadata: {
+              type: "membership_renewal",
+              kind,
+              membership_id: membership.id,
+              end_date: endLabel,
+            },
+            emailSubject: title,
+            emailHtml: `<p>${body}</p>${
+              linkPath ? `<p><a href="${linkUrl}">Renew membership</a></p>` : ""
+            }`,
+            emailTemplate: "membership_renewal",
+            pushTag: `membership_renewal:${membership.id}:${kind}`,
+            pushType: "membership_renewal",
+          });
+
+          const delivered =
+            result.inApp + result.email + result.push + (result.clubMessage || 0);
+          if (delivered > 0) {
+            const prior =
+              membership.membership_renewal_notified &&
+              typeof membership.membership_renewal_notified === "object"
+                ? membership.membership_renewal_notified
+                : {};
+            const next = { ...prior, [kind]: endLabel };
+            const { error: markError } = await supabase
+              .from("household_memberships")
+              .update({ membership_renewal_notified: next })
+              .eq("id", membership.id);
+            if (markError) console.error("mark membership renewal notified", markError);
+          }
+
+          summary.push({
+            type: "membership_renewal",
+            kind,
+            membershipId: membership.id,
+            clubId: membership.club_id,
+            days,
+            inApp: result.inApp,
+            email: result.email,
+            push: result.push,
+            pushNote: result.pushNote,
+            clubMessage: result.clubMessage || 0,
+            delivered,
           });
         }
       }

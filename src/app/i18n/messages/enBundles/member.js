@@ -396,6 +396,7 @@ export default {
     editMembersDrivers: "Edit Members & Drivers",
     upgradeFamily: "Upgrade to Family Membership",
     expiresOn: "Expires on",
+    expiredOn: "Expired on",
     statusTitle: "Membership Status",
     loadingMembership: "Loading membership…",
     noMembershipFound: "No membership found.",
