@@ -2,6 +2,7 @@ import { formatEdgeFunctionInvokeError } from "@/app/lib/edgeFunctionErrors";
 import { getPublicSiteOrigin } from "@/app/lib/publicAuthRedirect";
 
 const CREATE_MEMBERSHIP_CHECKOUT = "create-membership-checkout";
+const FINALIZE_MEMBERSHIP_CHECKOUT = "finalize-membership-checkout";
 
 async function invokeMembershipCheckout(supabase, functionName, payload) {
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -98,6 +99,13 @@ export async function redirectToMembershipCheckoutIfPaid(supabase, amountDue, ch
   }
   window.location.href = redirectUrl;
   return { skipped: false, redirected: true };
+}
+
+/** After Stripe redirect, confirm payment and apply membership if webhook is delayed. */
+export async function confirmMembershipCheckoutPaid(supabase, checkoutId) {
+  return invokeMembershipCheckout(supabase, FINALIZE_MEMBERSHIP_CHECKOUT, {
+    checkoutId,
+  });
 }
 
 export async function fetchMembershipCheckoutStatus(supabase, checkoutId) {

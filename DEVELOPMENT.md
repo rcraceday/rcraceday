@@ -113,6 +113,7 @@ In Supabase **Authentication → URL configuration**:
 - `supabase functions deploy send-recovery-email --no-verify-jwt` — contact form, forgot-email, and confirmation-help mail.
 - **Stripe Connect payments:** run `scripts/add-nomination-checkout-phase1.sql` and `scripts/add-stripe-connect-payments.sql`, sync Edge sources, then deploy:
   - `node scripts/sync-edge-functions-connect.mjs` (copies `scripts/edge-functions-connect/` → `supabase/functions/`)
+  - `supabase functions deploy finalize-membership-checkout` (Stripe return confirms payment if webhook is delayed)
   - `supabase functions deploy create-nomination-checkout`
   - `supabase functions deploy create-membership-checkout`
   - `supabase functions deploy create-connect-account-link`

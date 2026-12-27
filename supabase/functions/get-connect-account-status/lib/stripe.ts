@@ -58,6 +58,33 @@ export async function createConnectCheckoutSession(opts: {
   return data as { id: string; url: string };
 }
 
+export async function retrieveConnectCheckoutSession(
+  connectedAccountId: string,
+  sessionId: string
+) {
+  const id = String(sessionId || "").trim();
+  if (!id) throw new Error("Missing Stripe checkout session id.");
+  const account = String(connectedAccountId || "").trim();
+  if (!account) throw new Error("Missing connected account id.");
+
+  const res = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(id)}`, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${stripeSecretKey()}`,
+      "Stripe-Account": account,
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const message =
+      typeof data?.error?.message === "string"
+        ? data.error.message
+        : `Stripe error (${res.status})`;
+    throw new Error(message);
+  }
+  return data as { payment_status?: string; status?: string };
+}
+
 export async function parseStripeEvent(
   rawBody: string,
   signature: string,

@@ -89,6 +89,19 @@ export function clubMembershipAppUrl(origin: string, clubSlug: string): string {
   return slug ? `${base}/${slug}/app/membership` : `${base}/app/membership`;
 }
 
+export function clubMembershipReturnUrl(
+  origin: string,
+  clubSlug: string,
+  action: "join" | "renew" | "upgrade" | string
+): string {
+  const base = clubMembershipAppUrl(origin, clubSlug);
+  const segment = String(action || "").trim().toLowerCase();
+  if (segment === "join" || segment === "renew" || segment === "upgrade") {
+    return `${base}/${segment}`;
+  }
+  return base;
+}
+
 export function assertHttpUrl(url: string, label: string) {
   try {
     const u = new URL(url);

@@ -397,6 +397,7 @@ export default {
     upgradeFamily: "Upgrade to Family Membership",
     expiresOn: "Expires on",
     expiredOn: "Expired on",
+    paidForTerm: "Paid for",
     statusTitle: "Membership Status",
     loadingMembership: "Loading membership…",
     noMembershipFound: "No membership found.",

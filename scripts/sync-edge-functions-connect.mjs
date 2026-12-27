@@ -15,6 +15,7 @@ const functions = [
   "create-connect-account-link",
   "get-connect-account-status",
   "finalize-nomination-pay-at-track",
+  "finalize-membership-checkout",
 ];
 
 function copyDir(from, to) {

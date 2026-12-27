@@ -13,6 +13,7 @@ import {
   membershipDisplayStatus,
   parseMembershipEndDate,
 } from "@/app/lib/membershipTermStatus";
+import { formatTermRange } from "@/app/lib/membershipRenewalTerms";
 
 function membershipTypeLabel(membership, t) {
   const key = (membership?.membership_type || "").toLowerCase();
@@ -69,6 +70,16 @@ export default function MemberView({ brand, club, membership }) {
   const showUpgradeToFamily = canUpgradeMembershipToFamily(membership?.membership_type);
   const pastEnd = isMembershipPastEnd(membership);
   const expiryText = formatExpiry(membership?.end_date);
+  const termStart = parseMembershipEndDate(membership?.start_date);
+  const today = new Date();
+  const todayMid = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const paidForFutureTerm =
+    !isLifeMember &&
+    termStart &&
+    !pastEnd &&
+    termStart > todayMid &&
+    membership?.start_date &&
+    membership?.end_date;
 
   const statusKey = membershipDisplayStatus(membership);
   const isExpiredMember = !isLifeMember && statusKey === "expired";
@@ -122,9 +133,18 @@ export default function MemberView({ brand, club, membership }) {
           </span>
         </div>
 
-        {expiryText && !isLifeMember && (
+        {expiryText && !isLifeMember && !paidForFutureTerm && (
           <p className="text-sm text-text-muted m-0">
             {pastEnd ? t("membershipUi.expiredOn") : t("membershipUi.expiresOn")} {expiryText}
+          </p>
+        )}
+
+        {paidForFutureTerm && (
+          <p className="text-sm text-text-muted m-0">
+            {t("membershipUi.paidForTerm")}{" "}
+            <strong>
+              {formatTermRange(membership.start_date, membership.end_date)}
+            </strong>
           </p>
         )}
 

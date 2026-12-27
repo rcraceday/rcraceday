@@ -1,7 +1,7 @@
 // src/app/pages/membership/RenewMembership.jsx
 
 import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { IdentificationIcon } from "@heroicons/react/24/solid";
 
 import { useClub } from "@/app/providers/ClubProvider";
@@ -23,13 +23,21 @@ import {
   mergeMembershipRenewalSettings,
 } from "@/app/lib/membershipRenewalTerms";
 import { useAuth } from "@/app/providers/AuthProvider";
+import { useMembershipCheckoutReturn } from "@/app/pages/membership/useMembershipCheckoutReturn";
+import { membershipDisplayStatus } from "@/app/lib/membershipTermStatus";
 
 export default function RenewMembership() {
   const { clubSlug } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { club } = useClub();
   const { user } = useAuth();
   const { membership, refreshMembership } = useMembership();
+  const { checkoutMessage } = useMembershipCheckoutReturn({
+    clubSlug,
+    onSuccess: refreshMembership,
+    successRedirectPath: clubSlug ? `/${clubSlug}/app/membership` : null,
+  });
   const { palette } = useTheme();
   const { t } = useTranslation();
 
@@ -91,6 +99,16 @@ export default function RenewMembership() {
 
   const isLifeMember = membership?.is_life_member === true;
   const renewalSettings = mergeMembershipRenewalSettings(club?.membership_renewal_settings);
+
+  useEffect(() => {
+    if (!clubSlug || !membership || loading) return;
+    if (isLifeMember) return;
+    const params = new URLSearchParams(location.search);
+    if (params.get("checkout_id")) return;
+    if (membershipDisplayStatus(membership) !== "expired") {
+      navigate(`/${clubSlug}/app/membership`, { replace: true });
+    }
+  }, [clubSlug, membership, loading, isLifeMember, navigate, location.search]);
 
   const selectedTermPreview =
     selectedProduct && membership
@@ -215,6 +233,9 @@ export default function RenewMembership() {
 
       {/* MAIN */}
       <main className="app-page-main space-y-8">
+        {checkoutMessage && (
+          <p className="text-sm text-text-muted text-center">{checkoutMessage}</p>
+        )}
 
         {/* CARD */}
         <Card

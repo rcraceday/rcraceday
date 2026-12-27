@@ -178,11 +178,17 @@ export function computePurchasedTermDates(
   let end = calendarDate(termYear, cfg.term_end);
 
   if (action === "renew" && endCurrent) {
-    while (end <= endCurrent) {
-      termYear += 1;
+    termYear = endCurrent.getFullYear();
+    start = calendarDate(termYear, cfg.term_start);
+    end = calendarDate(termYear, cfg.term_end);
+    if (localMidnight(endCurrent) < localMidnight(start)) {
+      termYear -= 1;
       start = calendarDate(termYear, cfg.term_start);
       end = calendarDate(termYear, cfg.term_end);
     }
+    termYear += 1;
+    start = calendarDate(termYear, cfg.term_start);
+    end = calendarDate(termYear, cfg.term_end);
   } else if (!endCurrent) {
     if (today > end) {
       termYear += 1;

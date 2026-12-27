@@ -6,7 +6,7 @@ import { platformFeeMembershipCents, roundMoney } from "./lib/fees.ts";
 import { createConnectCheckoutSession } from "./lib/stripe.ts";
 import {
   assertHttpUrl,
-  clubMembershipAppUrl,
+  clubMembershipReturnUrl,
   resolveSiteOriginForConnect,
 } from "./lib/siteUrl.ts";
 
@@ -143,7 +143,7 @@ Deno.serve(async (req) => {
       Deno.env.get("SITE_URL"),
       body?.siteOrigin
     );
-    const returnBase = clubMembershipAppUrl(siteOrigin, slug);
+    const returnBase = clubMembershipReturnUrl(siteOrigin, slug, action);
     const successUrl = `${returnBase}?checkout=success&checkout_id=${checkoutId}&checkout_type=membership`;
     const cancelUrl = `${returnBase}?checkout=cancelled&checkout_id=${checkoutId}&checkout_type=membership`;
     assertHttpUrl(successUrl, "Stripe success URL");
