@@ -348,7 +348,10 @@ export default function EventBasicsCard({
       <CMSToggle
         labelKey="admin.events.calendarPosterOnly"
         checked={posterOnly}
-        onChange={(checked) => onChange("is_calendar_poster", checked)}
+        onChange={(checked) => {
+          onChange("is_calendar_poster", checked);
+          if (checked) onChange("track", null);
+        }}
       />
       {posterOnly ? (
         <p style={{ margin: 0, fontSize: 13, color: "#6B7280", lineHeight: 1.45 }}>
@@ -372,37 +375,36 @@ export default function EventBasicsCard({
       />
 
 
-      {/* Track: always visible. If only one track, ensure it's selected and show as read-only */}
-      {tracks.length === 1 ? (
-        <div>
-          <label style={{ display: "block", marginBottom: "6px", fontWeight: 600 }}>
-            {posterOnly ? t("cms.track") : requiredLabel(t("cms.track"))}
-          </label>
-          <div
-            style={{
-              padding: "8px 12px",
-              border: "1px solid #E5E7EB",
-              borderRadius: "6px",
-              background: "#F9FAFB",
-              color: "#111827",
-            }}
-          >
-            {trackOptions[0]?.label || "Track"}
+      {!posterOnly ? (
+        tracks.length === 1 ? (
+          <div>
+            <label style={{ display: "block", marginBottom: "6px", fontWeight: 600 }}>
+              {requiredLabel(t("cms.track"))}
+            </label>
+            <div
+              style={{
+                padding: "8px 12px",
+                border: "1px solid #E5E7EB",
+                borderRadius: "6px",
+                background: "#F9FAFB",
+                color: "#111827",
+              }}
+            >
+              {trackOptions[0]?.label || "Track"}
+            </div>
+            <input type="hidden" value={event.track || trackOptions[0]?.value || ""} />
           </div>
-          {/* Hidden input to ensure form libraries/readers can see the value */}
-          <input type="hidden" value={event.track || trackOptions[0]?.value || ""} />
-        </div>
-      ) : (
-        <CMSSelect
-          label={posterOnly ? t("cms.track") : requiredLabel(t("cms.track"))}
-          value={event.track || ""}
-          options={trackOptions}
-          placeholder="Select track..."
-          onChange={(value) => onChange("track", value)}
-          required={!posterOnly}
-        />
-      )}
-      
+        ) : (
+          <CMSSelect
+            label={requiredLabel(t("cms.track"))}
+            value={event.track || ""}
+            options={trackOptions}
+            placeholder="Select track..."
+            onChange={(value) => onChange("track", value)}
+            required
+          />
+        )
+      ) : null}
 <div>
   <label style={{ display: "block", marginBottom: 6, fontWeight: 600 }}>
     Description

@@ -28,11 +28,10 @@ export default function EventCard({
   const { palette } = useTheme();
   const primaryColor = palette?.primary || "#2563eb";
 
+  const isPoster = isCalendarPosterEvent(event);
+  const resolvedTrack = trackNames?.[event.track] || event.track_type || null;
   const track =
-    trackNames?.[event.track] ||
-    event.track_type ||
-    event.track ||
-    t("eventCard.trackNotSet");
+    resolvedTrack || (!isPoster ? t("eventCard.trackNotSet") : null);
   const logoSrc =
     event.logo_preview_url ||
     (event.logourl?.startsWith("http")
@@ -69,7 +68,6 @@ export default function EventCard({
         ? formatDate(eventDate)
         : t("eventCard.dateTbd");
   const cancelled = isEventCancelled(event);
-  const isPoster = isCalendarPosterEvent(event);
   const externalEventUrl = normalizeExternalEventUrl(event.external_event_url);
   const nominationsOpen = !cancelled && !isPoster && isNominationsOpen(event);
   const isCompleted = !cancelled && (isEventCompleted(event) || Boolean(isPast));
@@ -156,7 +154,9 @@ export default function EventCard({
               }}
             />
           </h3>
-          <p className="m-0 mt-1 text-sm text-text-muted font-medium">{track}</p>
+          {track ? (
+            <p className="m-0 mt-1 text-sm text-text-muted font-medium">{track}</p>
+          ) : null}
           {nominationStatusLabel && !hasNomination ? (
             <p className="m-0 mt-1.5 text-xs font-medium text-emerald-700 leading-snug">
               {nominationStatusLabel}

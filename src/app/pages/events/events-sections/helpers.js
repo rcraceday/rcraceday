@@ -34,6 +34,14 @@ export function normalizeExternalEventUrl(url) {
   return `https://${trimmed}`;
 }
 
+/** Track dropdown filter (`trackFilter` = club_tracks.id or `"all"`). */
+export function matchesEventTrackFilter(event, trackFilter) {
+  if (!trackFilter || trackFilter === "all") return true;
+  if (isCalendarPosterEvent(event)) return false;
+  if (isMajorEventType(event) && !event?.track) return false;
+  return event.track === trackFilter;
+}
+
 /** `all` | `club` (club-run meets, incl. championship rounds) | `major` (state + national titles). */
 export function matchesEventsCategoryFilter(event, categoryFilter) {
   if (!categoryFilter || categoryFilter === "all") return true;

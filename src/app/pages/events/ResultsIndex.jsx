@@ -24,6 +24,7 @@ import {
 import {
   extractYearsFromEvents,
   isMajorEventType,
+  matchesEventTrackFilter,
 } from "./events-sections/helpers";
 import MyResultsYearDashboard from "./MyResultsYearDashboard";
 import EventResultsPanel from "./EventResultsPanel";
@@ -205,7 +206,7 @@ export default function ResultsIndex() {
     return resultEntries
       .filter((entry) => {
         if (entry.entryYear !== activeYear) return false;
-        if (trackFilter !== "all" && entry.event.track !== trackFilter) return false;
+        if (!matchesEventTrackFilter(entry.event, trackFilter)) return false;
         return true;
       })
       .sort((a, b) => new Date(a.sortDate) - new Date(b.sortDate));

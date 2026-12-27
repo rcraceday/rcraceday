@@ -15,7 +15,11 @@ import PageFilterBar from "@/components/ui/PageFilterBar";
 import { filterSummaryFromParts, readPageFilterPrefs } from "@/app/lib/pageFilterPrefs";
 import { usePageFilterPrefs } from "@/app/lib/usePageFilterPrefs";
 import { CalendarDaysIcon } from "@heroicons/react/24/solid";
-import { extractYearsFromEvents, matchesEventsCategoryFilter } from "./events-sections/helpers";
+import {
+  extractYearsFromEvents,
+  matchesEventTrackFilter,
+  matchesEventsCategoryFilter,
+} from "./events-sections/helpers";
 import { loadPublishedResultEventIds } from "@/app/lib/results/loadEventResults";
 import { eventTouchesYear } from "./calendar/calendarHelpers";
 import EventsYearList from "./events-sections/EventsYearList";
@@ -232,8 +236,7 @@ export default function Events() {
   const now = new Date();
 
   const displayedEvents = useMemo(() => {
-    const trackMatch = (event) =>
-      trackFilter === "all" || event.track === trackFilter;
+    const trackMatch = (event) => matchesEventTrackFilter(event, trackFilter);
     const categoryMatch = (event) => matchesEventsCategoryFilter(event, categoryFilter);
 
     let list = events;

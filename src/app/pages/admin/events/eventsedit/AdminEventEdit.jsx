@@ -404,6 +404,7 @@ const normalizedDays = Array.isArray(data.days)
 
   // AUTO-SET TRACK IF ONLY ONE EXISTS
   useEffect(() => {
+    if (eventData.is_calendar_poster) return;
     if (tracks.length !== 1 || eventData.track != null) return;
 
     const trackId = tracks[0].id;
@@ -412,7 +413,7 @@ const normalizedDays = Array.isArray(data.days)
       if (!isNew || !prev.event_type) return next;
       return applyNewEventTypeDefaults(next, prev.event_type, trackId);
     });
-  }, [tracks, eventData.track, isNew, eventTypes]);
+  }, [tracks, eventData.track, eventData.is_calendar_poster, isNew, eventTypes]);
 
   // LOAD AVAILABLE CLASSES WHEN TRACK CHANGES
   useEffect(() => {
@@ -869,7 +870,7 @@ const payload = {
   name: snapshot.name ?? "",
   description: snapshot.description ?? null,
   event_type: snapshot.event_type ?? null,
-  track: snapshot.track ?? null,
+  track: snapshot.is_calendar_poster ? null : snapshot.track ?? null,
   logourl: finalLogoUrl,
   is_multi_day: !!snapshot.is_multi_day,
   event_date: snapshot.is_multi_day

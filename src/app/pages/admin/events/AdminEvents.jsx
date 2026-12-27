@@ -12,6 +12,8 @@ import { normalizeDayRecord } from "@app/pages/admin/events/eventDefaults";
 import { richTextToPlainText } from "@/app/lib/richText";
 import { useTranslation } from "@/app/i18n/I18nContext";
 import { loadEventResultSummariesForEvents } from "@/app/lib/results/summarizeEventResultStats";
+import { useClub } from "@/app/providers/ClubProvider";
+import { TYPE_LABELS } from "@/app/pages/events/events-sections/helpers";
 
 const ADMIN_EVENTS_FILTER_PAGE = "admin-events";
 
@@ -33,12 +35,14 @@ export default function AdminEvents() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { clubSlug } = useParams();
+  const { club } = useClub();
 
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [clubClasses, setClubClasses] = useState([]);
   const [clubTracks, setClubTracks] = useState([]);
+  const [clubEventTypes, setClubEventTypes] = useState([]);
 
   const [nominations, setNominations] = useState([]);
   const [resultStatsByEvent, setResultStatsByEvent] = useState({});
@@ -74,9 +78,13 @@ export default function AdminEvents() {
 
   useEffect(() => {
     loadEvents();
-    loadRelated();
     loadNominations();
   }, []);
+
+  useEffect(() => {
+    if (!club?.id) return;
+    loadRelated();
+  }, [club?.id]);
 
   useEffect(() => {
     if (!events.length) {
@@ -116,16 +124,21 @@ async function loadEvents() {
 }
 
   async function loadRelated() {
-    const { data: classes } = await supabase
-      .from("club_classes")
-      .select("id, name");
+    if (!club?.id) return;
 
-    const { data: tracks } = await supabase
-      .from("club_tracks")
-      .select("id, name");
+    const [{ data: classes }, { data: tracks }, { data: types }] = await Promise.all([
+      supabase.from("club_classes").select("id, name").eq("club_id", club.id),
+      supabase.from("club_tracks").select("id, name").eq("club_id", club.id),
+      supabase
+        .from("club_event_types")
+        .select("value, label, sort_order")
+        .eq("club_id", club.id)
+        .order("sort_order", { ascending: true }),
+    ]);
 
     setClubClasses(classes || []);
     setClubTracks(tracks || []);
+    setClubEventTypes(types || []);
   }
 
   async function loadNominations() {
@@ -148,6 +161,37 @@ async function loadEvents() {
   const trackMap = Object.fromEntries(
     clubTracks.map((t) => [t.id, t.name])
   );
+
+  const typeFilterOptions = useMemo(() => {
+    const fromClub = clubEventTypes
+      .map((row) => {
+        const value = String(row.value || "").trim();
+        if (!value) return null;
+        return {
+          value,
+          label:
+            row.label ||
+            TYPE_LABELS[value] ||
+            value.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+        };
+      })
+      .filter(Boolean);
+
+    if (fromClub.length) return fromClub;
+
+    const seen = new Set();
+    events.forEach((ev) => {
+      const value = String(ev.event_type || "").trim().toLowerCase();
+      if (value) seen.add(value);
+    });
+
+    return [...seen].sort().map((value) => ({
+      value,
+      label:
+        TYPE_LABELS[value] ||
+        value.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+    }));
+  }, [clubEventTypes, events]);
 
   const handleCreate = () => {
     navigate(`/${clubSlug}/app/admin/events/new`);
@@ -394,9 +438,11 @@ const formatDateTime = (iso) => {
             }}
           >
             <option value="all">{t("admin.events.filterAllTypes")}</option>
-            <option value="racing">{t("admin.events.typeRacing")}</option>
-            <option value="practice">{t("admin.events.typePractice")}</option>
-            <option value="club_meet">{t("admin.events.typeClubMeet")}</option>
+            {typeFilterOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
           </select>
 
           <select

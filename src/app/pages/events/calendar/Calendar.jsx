@@ -10,7 +10,7 @@ import PageFilterBar from "@/components/ui/PageFilterBar";
 import { filterSummaryFromParts, readPageFilterPrefs } from "@/app/lib/pageFilterPrefs";
 import { usePageFilterPrefs } from "@/app/lib/usePageFilterPrefs";
 import { useTranslation } from "@/app/i18n/I18nContext";
-import { extractYearsFromEvents } from "../events-sections/helpers";
+import { extractYearsFromEvents, matchesEventTrackFilter } from "../events-sections/helpers";
 import { eventTouchesYear } from "./calendarHelpers";
 import YearOverview from "./YearOverview";
 
@@ -83,7 +83,7 @@ export default function Calendar() {
   const eventsForYear = useMemo(() => {
     return allEvents
       .filter((event) => eventTouchesYear(event, activeYear))
-      .filter((event) => trackFilter === "all" || event.track === trackFilter);
+      .filter((event) => matchesEventTrackFilter(event, trackFilter));
   }, [allEvents, activeYear, trackFilter]);
 
   const trackOptions = useMemo(

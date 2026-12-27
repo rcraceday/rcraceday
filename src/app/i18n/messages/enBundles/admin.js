@@ -206,7 +206,7 @@ export default {
       eventTiming: "Event Timing",
       calendarPosterOnly: "Calendar poster only",
       calendarPosterHint:
-        "Shows on your club calendar and event page without opening nominations here. Use event type (e.g. State Titles) for calendar styling. Track is optional.",
+        "Shows on your club calendar and event page without opening nominations here. Use event type (e.g. State Titles) for calendar styling. No track or nominations are required.",
       externalEventLink: "Link to host event",
       externalEventLinkPlaceholder: "https://host-club.rcraceday.com/…/events/…",
       limitsBehaviour: "Limits & Behaviour",
