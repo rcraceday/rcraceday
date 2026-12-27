@@ -71,10 +71,13 @@ export default function MemberView({ brand, club, membership }) {
   const expiryText = formatExpiry(membership?.end_date);
 
   const statusKey = membershipDisplayStatus(membership);
+  const isExpiredMember = !isLifeMember && statusKey === "expired";
   const statusPillClass =
     statusKey === "expired"
       ? "bg-slate-100 text-slate-600"
       : "bg-emerald-50 text-emerald-800";
+
+  const goRenew = () => navigate(`/${clubSlug}/app/membership/renew`);
 
   const sortedMembers = useMemo(() => {
     return [...members].sort((a, b) =>
@@ -125,7 +128,23 @@ export default function MemberView({ brand, club, membership }) {
           </p>
         )}
 
-        {firstName && (
+        {isExpiredMember && (
+          <div className="space-y-3 pt-1 w-full max-w-sm">
+            <p className="text-base font-semibold m-0 text-slate-800">
+              {t("membershipUi.expiredBanner")}
+            </p>
+            <p className="text-sm text-text-muted m-0">
+              {firstName
+                ? t("membershipUi.expiredRenewLead", { name: firstName })
+                : t("membershipUi.expiredRenewBody")}
+            </p>
+            <Button className="w-full !py-2.5 !text-sm" onClick={goRenew}>
+              {t("membershipUi.renewNow")}
+            </Button>
+          </div>
+        )}
+
+        {!isExpiredMember && firstName && (
           <div className="space-y-1 pt-1">
             <p className="text-lg font-semibold m-0" style={{ color: brand }}>
               {t("membershipUi.thankYou", { name: firstName })}
@@ -170,32 +189,42 @@ export default function MemberView({ brand, club, membership }) {
         )}
 
         <div className="flex flex-col gap-2 pt-1">
-          <Button
-            className="w-full !py-2.5 !text-sm"
-            onClick={() => navigate(`/${clubSlug}/app/profile/drivers`)}
-          >
-            {t("membershipUi.editMembersDrivers")}
-          </Button>
+          {!isExpiredMember && (
+            <>
+              <Button
+                className="w-full !py-2.5 !text-sm"
+                onClick={() => navigate(`/${clubSlug}/app/profile/drivers`)}
+              >
+                {t("membershipUi.editMembersDrivers")}
+              </Button>
 
-          {showUpgradeToFamily && (
-            <Button
-              variant="secondary"
-              className="w-full !py-2.5 !text-sm"
-              onClick={() => navigate(`/${clubSlug}/app/membership/upgrade`)}
-            >
-              {t("membershipUi.upgradeFamily")}
-            </Button>
+              {showUpgradeToFamily && (
+                <Button
+                  variant="secondary"
+                  className="w-full !py-2.5 !text-sm"
+                  onClick={() => navigate(`/${clubSlug}/app/membership/upgrade`)}
+                >
+                  {t("membershipUi.upgradeFamily")}
+                </Button>
+              )}
+
+              <Button
+                variant="secondary"
+                className="w-full !py-2.5 !text-sm"
+                onClick={goRenew}
+              >
+                {isLifeMember
+                  ? t("membershipUi.renewOptional")
+                  : t("membershipUi.renewMembership")}
+              </Button>
+            </>
           )}
 
-          <Button
-            variant="secondary"
-            className="w-full !py-2.5 !text-sm"
-            onClick={() => navigate(`/${clubSlug}/app/membership/renew`)}
-          >
-            {isLifeMember
-              ? t("membershipUi.renewOptional")
-              : t("membershipUi.renewMembership")}
-          </Button>
+          {isExpiredMember && (
+            <p className="text-xs text-text-muted text-center m-0">
+              {t("membershipUi.expiredChangesLocked")}
+            </p>
+          )}
         </div>
       </Card>
     </main>

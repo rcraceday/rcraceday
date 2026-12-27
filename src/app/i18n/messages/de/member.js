@@ -160,6 +160,11 @@ export default {
     loadingMembership: "Mitgliedschaft wird geladen…",
     noMembershipFound: "Keine Mitgliedschaft gefunden.",
     expiredBanner: "Ihre Mitgliedschaft ist abgelaufen.",
+    expiredRenewLead:
+      "{{name}}, verlängern Sie, um weiter zu nominieren, Haushaltsmitglieder zu pflegen und Mitgliederpreise zu nutzen.",
+    expiredRenewBody:
+      "Verlängern Sie, um weiter zu nominieren, Haushaltsmitglieder zu pflegen und Mitgliederpreise zu nutzen.",
+    expiredChangesLocked: "Verlängern Sie Ihre Mitgliedschaft, um Mitglieder und Fahrer zu bearbeiten.",
     expiresSoonBanner: "Ihre Mitgliedschaft läuft bald ab.",
     renewedSuccess: "Mitgliedschaft erfolgreich verlängert",
     summaryTitle: "Mitgliedschaftsübersicht",

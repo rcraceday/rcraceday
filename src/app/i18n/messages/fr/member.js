@@ -160,6 +160,11 @@ export default {
     loadingMembership: "Chargement de l'adhésion…",
     noMembershipFound: "Aucune adhésion trouvée.",
     expiredBanner: "Votre adhésion a expiré.",
+    expiredRenewLead:
+      "{{name}}, renouvelez pour continuer à nominer, gérer le foyer et les tarifs membres.",
+    expiredRenewBody:
+      "Renouvelez pour continuer à nominer, gérer le foyer et les tarifs membres.",
+    expiredChangesLocked: "Renouvelez votre adhésion pour modifier les membres et pilotes.",
     expiresSoonBanner: "Votre adhésion expire bientôt.",
     renewedSuccess: "Adhésion renouvelée avec succès",
     summaryTitle: "Résumé de l'adhésion",

@@ -160,6 +160,11 @@ export default {
     loadingMembership: "Cargando membresía…",
     noMembershipFound: "No se encontró membresía.",
     expiredBanner: "Su membresía ha vencido.",
+    expiredRenewLead:
+      "{{name}}, renueve para seguir nominando, actualizar miembros del hogar y usar precios de miembro.",
+    expiredRenewBody:
+      "Renueve para seguir nominando, actualizar miembros del hogar y usar precios de miembro.",
+    expiredChangesLocked: "Renueve su membresía para editar miembros y pilotos.",
     expiresSoonBanner: "Su membresía vence pronto.",
     renewedSuccess: "Membresía renovada correctamente",
     summaryTitle: "Resumen de membresía",

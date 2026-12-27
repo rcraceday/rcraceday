@@ -115,6 +115,23 @@ function calendarDayUtc(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
+function renewalAlertHorizonDate(): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + 31);
+  return d.toISOString().slice(0, 10);
+}
+
+function membershipRenewalDeliveryOk(
+  channels: { inApp: boolean; email: boolean; push: boolean },
+  result: { inApp: number; email: number; push: number }
+): boolean {
+  if (!channels.inApp && !channels.email && !channels.push) return false;
+  if (channels.inApp && result.inApp < 1) return false;
+  if (channels.email && result.email < 1) return false;
+  if (channels.push && result.push < 1) return false;
+  return true;
+}
+
 function daysUntilEndDate(endDate: string | null | undefined): number | null {
   if (!endDate) return null;
   const iso = String(endDate).slice(0, 10);
@@ -803,6 +820,13 @@ serve(async (req) => {
       if (clubIdFilter) renewalQuery = renewalQuery.eq("club_id", clubIdFilter);
       if (membershipIdFilter) renewalQuery = renewalQuery.eq("id", membershipIdFilter);
 
+      if (!membershipIdFilter) {
+        /* MEMBERSHIP_RENEWAL_DELIVERY */
+        renewalQuery = renewalQuery
+          .lte("end_date", renewalAlertHorizonDate())
+          .order("end_date", { ascending: true });
+      }
+
       const renewalBatch = membershipIdFilter
         ? 1
         : Number(Deno.env.get("MEMBERSHIP_RENEWAL_BATCH_SIZE") || "25");
@@ -887,8 +911,10 @@ serve(async (req) => {
             body = `${memberName}, your membership expires in ${days} day(s) (${endLabel}).`;
           }
 
+          const renewalChannels = channelsForMembershipRenewal(membership);
+
           const result = await deliverToMemberships(supabase, [membership], {
-            channelsFor: (row) => channelsForMembershipRenewal(row),
+            channelsFor: () => renewalChannels,
             clubId: membership.club_id,
             title,
             body,
@@ -905,13 +931,13 @@ serve(async (req) => {
               linkPath ? `<p><a href="${linkUrl}">Renew membership</a></p>` : ""
             }`,
             emailTemplate: "membership_renewal",
-            pushTag: `membership_renewal:${membership.id}:${kind}`,
+            pushTag: `membership_renewal:${membership.id}:${kind}:${endLabel}`,
             pushType: "membership_renewal",
           });
 
           const delivered =
             result.inApp + result.email + result.push + (result.clubMessage || 0);
-          if (delivered > 0) {
+          if (membershipRenewalDeliveryOk(renewalChannels, result)) {
             const prior =
               membership.membership_renewal_notified &&
               typeof membership.membership_renewal_notified === "object"

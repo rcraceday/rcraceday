@@ -401,6 +401,11 @@ export default {
     loadingMembership: "Loading membership…",
     noMembershipFound: "No membership found.",
     expiredBanner: "Your membership has expired.",
+    expiredRenewLead:
+      "{{name}}, renew to keep nominating, updating household members, and member pricing.",
+    expiredRenewBody:
+      "Renew to keep nominating, updating household members, and member pricing.",
+    expiredChangesLocked: "Renew your membership to edit members and drivers.",
     expiresSoonBanner: "Your membership expires soon.",
     appAccessSuspendedTitle: "Member app access paused",
     appAccessSuspendedBody:

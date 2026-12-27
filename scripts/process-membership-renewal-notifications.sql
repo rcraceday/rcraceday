@@ -6,6 +6,9 @@
 --   node scripts/patch-process-nominations-open-renewal-links.mjs
 --   node scripts/patch-process-nominations-open-club-admin-auth.mjs
 --   node scripts/patch-process-nominations-open-renewal-chat.mjs
+--   node scripts/patch-process-nominations-open-renewal-windows.mjs
+--   node scripts/patch-process-nominations-open-renewal-delivery.mjs
+--   scripts/trigger-membership-renewal-on-expire.sql (immediate alert when end_date moves past)
 --   supabase functions deploy process-nominations-open --no-verify-jwt
 
 alter table public.household_memberships
