@@ -101,6 +101,39 @@ export default function BrandingSettingsCard({ club }) {
     }
   };
 
+  const handleClearClubLogo = async () => {
+    if (!form.logo_url) return;
+    const confirmed = window.confirm("Remove the club logo?");
+    if (!confirmed) return;
+    const previousLogo = form.logo_url;
+    setUploading(true);
+    try {
+      await removeClubAssetPath(supabase, previousLogo);
+      updateField("logo_url", "");
+      if (form.admin_logo_url === previousLogo) {
+        updateField("admin_logo_url", "");
+      }
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleClearAdminLogo = async () => {
+    if (!form.admin_logo_url || form.use_club_logo_for_admin) return;
+    const confirmed = window.confirm("Remove the admin logo?");
+    if (!confirmed) return;
+    setUploading(true);
+    try {
+      if (form.admin_logo_url !== form.logo_url) {
+        await removeClubAssetPath(supabase, form.admin_logo_url);
+      }
+      updateField("admin_logo_url", "");
+      updateField("use_club_logo_for_admin", true);
+    } finally {
+      setUploading(false);
+    }
+  };
+
   // -------------------------------------------------------
   // SAVE
   // -------------------------------------------------------
@@ -110,10 +143,10 @@ export default function BrandingSettingsCard({ club }) {
     setSaving(true);
 
     const payload = {
-      logo_url: form.logo_url,
+      logo_url: form.logo_url || null,
       admin_logo_url: form.use_club_logo_for_admin
-        ? form.logo_url
-        : form.admin_logo_url,
+        ? form.logo_url || null
+        : form.admin_logo_url || null,
 
       primary_color: form.primary_color,
       text_color: form.text_color,
@@ -182,6 +215,18 @@ export default function BrandingSettingsCard({ club }) {
 
         <input type="file" accept="image/*" onChange={handleLogoUpload} />
 
+        {form.logo_url && (
+          <CMSButton
+            type="button"
+            variant="secondary"
+            onClick={handleClearClubLogo}
+            disabled={uploading || saving}
+            style={{ alignSelf: "flex-start", fontSize: "12px", padding: "4px 10px" }}
+          >
+            Remove logo
+          </CMSButton>
+        )}
+
         <div style={{ fontSize: "12px", color: "#666" }}>
           Recommended: 400×400px • Max 1MB
         </div>
@@ -226,6 +271,18 @@ export default function BrandingSettingsCard({ club }) {
               accept="image/*"
               onChange={handleAdminLogoUpload}
             />
+
+            {form.admin_logo_url && (
+              <CMSButton
+                type="button"
+                variant="secondary"
+                onClick={handleClearAdminLogo}
+                disabled={uploading || saving}
+                style={{ alignSelf: "flex-start", fontSize: "12px", padding: "4px 10px" }}
+              >
+                Remove logo
+              </CMSButton>
+            )}
 
             <div style={{ fontSize: "12px", color: "#666" }}>
               Recommended: 400×400px • Max 1MB

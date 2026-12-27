@@ -11,6 +11,7 @@ import LogoPicker from "../../../components/LogoPicker";
 import { supabase } from "@/supabaseClient";
 import { eventLogoPath, removeClubAssetPath } from "@/app/lib/clubAssetStorage";
 import { clubStorageFolder } from "@/app/lib/storageLayout";
+import { eventLogoStoragePath } from "@/app/pages/events/events-sections/eventLogo";
 import { useTranslation } from "@/app/i18n/I18nContext";
 
 
@@ -88,25 +89,97 @@ export default function EventBasicsCard({
     ? `${clubStorageFolder(event.club_slug)}/event-logos`
     : "";
 
-  const releaseUnusedEventLogo = async (previousPath) => {
-    if (!previousPath || previousPath === event.logourl) return;
-    const { data: others } = await supabase
+  const fetchOtherEventsUsingLogo = async (storagePath) => {
+    if (!storagePath) return { data: [], error: null };
+
+    const { data, error } = await supabase
       .from("events")
-      .select("id")
-      .eq("logourl", previousPath)
-      .neq("id", event.id || "")
-      .limit(1);
+      .select("id, name, logourl")
+      .not("logourl", "is", null);
+
+    if (error) return { data: null, error };
+
+    const others = (data || []).filter(
+      (row) =>
+        row.id !== event.id && eventLogoStoragePath(row.logourl) === storagePath
+    );
+
+    return { data: others, error: null };
+  };
+
+  const releaseUnusedEventLogo = async (previousRaw) => {
+    const previousPath = eventLogoStoragePath(previousRaw);
+    if (!previousPath) return;
+    const { data: others } = await fetchOtherEventsUsingLogo(previousPath);
     if (!others?.length) {
       await removeClubAssetPath(supabase, previousPath);
     }
   };
 
   const handleLogoPathChange = (filePath, publicUrl) => {
-    const previousPath = event.logourl;
-    onChange("logourl", filePath);
+    const previousPath = eventLogoStoragePath(event.logourl);
+    const nextPath = filePath || null;
+    onChange("logourl", nextPath);
     onChange("logo_preview_url", publicUrl || null);
-    if (previousPath && previousPath !== filePath) {
+    if (previousPath && previousPath !== nextPath) {
       releaseUnusedEventLogo(previousPath);
+    }
+  };
+
+  const beforeDeleteEventLogoFromStorage = async (filePath) => {
+    const { data, error } = await fetchOtherEventsUsingLogo(filePath);
+
+    if (error) {
+      return { allow: false, message: "Could not check whether any events use this logo." };
+    }
+
+    if (data?.length) {
+      const sample = data
+        .slice(0, 3)
+        .map((row) => row.name?.replace(/<[^>]+>/g, "").trim() || "Event")
+        .join(", ");
+      const more = data.length > 3 ? ` (+${data.length - 3} more)` : "";
+      return {
+        allow: false,
+        message: `Other events still use this logo (${sample}${more}). Remove it from those events first.`,
+      };
+    }
+
+    return { allow: true };
+  };
+
+  const resolveRemoveEventLogoConfirmation = async () => {
+    const previousPath = eventLogoStoragePath(event.logourl);
+    if (!previousPath) return null;
+
+    const { data: others, error } = await fetchOtherEventsUsingLogo(previousPath);
+    if (error) {
+      return { error: "Could not check whether other events use this logo." };
+    }
+
+    const canDeleteFile = !others?.length;
+    return {
+      title: "Remove event logo?",
+      message: canDeleteFile
+        ? "This removes the logo from this event and deletes the file from storage. Save the event when you are finished."
+        : `This removes the logo from this event only. The file stays in storage because ${others.length} other event(s) still use it.`,
+      confirmLabel: canDeleteFile ? "Remove and delete file" : "Remove from event",
+    };
+  };
+
+  const performRemoveEventLogo = async () => {
+    const previousPath = eventLogoStoragePath(event.logourl);
+    if (!previousPath) return;
+
+    const { data: others, error } = await fetchOtherEventsUsingLogo(previousPath);
+    if (error) {
+      throw new Error("Could not check whether other events use this logo.");
+    }
+
+    onChange("logourl", null);
+    onChange("logo_preview_url", null);
+    if (!others?.length) {
+      await removeClubAssetPath(supabase, previousPath);
     }
   };
 
@@ -303,7 +376,7 @@ export default function EventBasicsCard({
         <LogoPicker
           bucketName="club-assets"
           prefix={logoPrefix}
-          value={event.logourl || ""}
+          value={eventLogoStoragePath(event.logourl) || ""}
           useSignedUrls={false}
           buildUploadPath={
             event.club_slug && event.id
@@ -312,6 +385,9 @@ export default function EventBasicsCard({
           }
           onSelect={handleLogoPathChange}
           onUpload={handleLogoPathChange}
+          resolveClearConfirmation={resolveRemoveEventLogoConfirmation}
+          onClearSelection={performRemoveEventLogo}
+          beforeDeleteStorageFile={beforeDeleteEventLogoFromStorage}
         />
       </div>
 

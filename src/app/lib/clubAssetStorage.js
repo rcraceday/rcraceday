@@ -137,13 +137,27 @@ export async function uploadClubAsset(
         ? "image/svg+xml"
         : `image/${ext === "png" ? "png" : "jpeg"}`;
 
-  const { error: uploadError } = await supabase.storage
+  const uploadOptions = {
+    upsert: true,
+    cacheControl: "3600",
+    contentType,
+  };
+
+  let { error: uploadError } = await supabase.storage
     .from(CLUB_ASSETS_BUCKET)
-    .upload(objectPath, file, {
-      upsert: true,
-      cacheControl: "3600",
-      contentType,
-    });
+    .upload(objectPath, file, uploadOptions);
+
+  if (uploadError) {
+    const message = String(uploadError.message || "").toLowerCase();
+    const exists =
+      message.includes("already exists") || message.includes("duplicate");
+    if (exists) {
+      await supabase.storage.from(CLUB_ASSETS_BUCKET).remove([objectPath]);
+      ({ error: uploadError } = await supabase.storage
+        .from(CLUB_ASSETS_BUCKET)
+        .upload(objectPath, file, uploadOptions));
+    }
+  }
 
   if (uploadError) {
     return { publicUrl: null, path: null, error: uploadError };
