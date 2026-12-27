@@ -139,6 +139,33 @@ export default {
     membership: "Mitgliedschaft",
     householdMembersTitle: "Haushaltsmitglieder",
     renewMembership: "Mitgliedschaft verlängern",
+    joinMembership: "Club beitreten",
+    renewTermHeading: "Sie zahlen für",
+    renewTermOnOption: "Gilt für",
+    renewCurrentTerm: "Ihre Mitgliedschaft gilt für {{term}}.",
+    renewExpiredLead:
+      "Ihre Mitgliedschaft ist abgelaufen. Wählen Sie unten eine Option mit den gewünschten Daten.",
+    renewChooseBelow:
+      "Wählen Sie Ihre Mitgliedschaft. Bei jeder Option sehen Sie die Laufzeit.",
+    productDescAdultFull: "Einzelmitglied — ein Erwachsener auf der Mitgliedschaft.",
+    productDescJuniorFull: "Ein Junior — ein Fahrer bis 16 Jahre.",
+    productDescFamilyFull:
+      "Haushaltsmitgliedschaft — bis zu {{adults}} Erwachsene und {{juniors}} Junioren (unter 16).",
+    savingsLoading: "Ersparnis wird berechnet…",
+    savingsLeadEvents:
+      "Basierend auf {{count}} Renntagen in diesem Mitgliedschaftszeitraum (vs. Nicht-Mitglied):",
+    savingsLeadPerEvent: "Mitglied vs. Nicht-Mitglied pro Veranstaltung:",
+    savingsPriorYearHint: "(Orientierung: letzte Saison.)",
+    savingsDefaultPricingHint: "(Club-Standardgebühren.)",
+    savingsOneClassTotal:
+      "1 Klasse pro Event — {{total}} sparen ({{perEvent}} pro Event)",
+    savingsTwoClassTotal:
+      "2 Klassen pro Event — {{total}} sparen ({{perEvent}} pro Event)",
+    savingsOneClassPerEvent: "1 Klasse pro Event — {{perEvent}} sparen",
+    savingsTwoClassPerEvent: "2 Klassen pro Event — {{perEvent}} sparen",
+    renewSwitchFamily: "Stattdessen als Familie verlängern",
+    renewSwitchBackTier: "Zurück zu {{tier}}",
+    renewNoProductsForTier: "Keine Optionen für diesen Typ. Bitte den Club kontaktieren.",
     adult: "Erwachsener",
     junior: "Junior",
     renewOptional: "Mitgliedschaft verlängern (optional)",

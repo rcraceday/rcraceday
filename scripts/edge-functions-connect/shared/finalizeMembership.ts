@@ -96,7 +96,7 @@ export async function finalizeMembershipCheckout(
   if (product.period) patch.period = product.period;
 
   const termDates = computePurchasedTermDates(product, club?.membership_renewal_settings, {
-    currentEndDate: household?.end_date ?? null,
+    currentEndDate: action === "join" ? null : household?.end_date ?? null,
     action,
   });
   patch.start_date = termDates.start_date;

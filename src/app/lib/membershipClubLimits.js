@@ -108,3 +108,24 @@ export function canAccessExtendedDriverProfile(club, membership) {
   if (!isPayingClubMember(membership)) return false;
   return membershipHasFeature(club, membership?.membership_type, "driver_profiles");
 }
+
+/** i18n message descriptor for full-year tier blurbs on join/renew options. */
+export function membershipProductDescriptionMessage(product, club) {
+  if (String(product?.duration || "").toLowerCase() !== "full") return null;
+
+  const tier = normalizeMembershipProductType(product?.type);
+  if (tier === "adult") {
+    return { key: "membershipUi.productDescAdultFull" };
+  }
+  if (tier === "junior") {
+    return { key: "membershipUi.productDescJuniorFull" };
+  }
+  if (tier === "family") {
+    const { maxAdults, maxJuniors } = resolveHouseholdLimits(club, tier);
+    return {
+      key: "membershipUi.productDescFamilyFull",
+      params: { adults: maxAdults, juniors: maxJuniors },
+    };
+  }
+  return null;
+}

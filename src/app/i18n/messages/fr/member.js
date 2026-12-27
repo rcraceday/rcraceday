@@ -139,6 +139,33 @@ export default {
     membership: "Adhésion",
     householdMembersTitle: "Membres du foyer",
     renewMembership: "Renouveler l'adhésion",
+    joinMembership: "Rejoindre le club",
+    renewTermHeading: "Vous payez pour",
+    renewTermOnOption: "Couvre",
+    renewCurrentTerm: "Votre adhésion couvre {{term}}.",
+    renewExpiredLead:
+      "Votre adhésion a expiré. Choisissez une option ci-dessous avec les dates souhaitées.",
+    renewChooseBelow:
+      "Choisissez l'adhésion souhaitée. Chaque option affiche les dates couvertes.",
+    productDescAdultFull: "Adhésion adulte individuelle — un pilote sur l'adhésion.",
+    productDescJuniorFull: "Un junior — un pilote de 16 ans ou moins.",
+    productDescFamilyFull:
+      "Adhésion famille — jusqu'à {{adults}} adultes et {{juniors}} juniors (moins de 16 ans).",
+    savingsLoading: "Estimation des économies…",
+    savingsLeadEvents:
+      "Sur {{count}} journées de course restantes dans cette période (vs non-membre) :",
+    savingsLeadPerEvent: "Tarifs membre vs non-membre par événement :",
+    savingsPriorYearHint: "(Repère : calendrier de la saison précédente.)",
+    savingsDefaultPricingHint: "(Tarifs par défaut du club.)",
+    savingsOneClassTotal:
+      "1 classe par événement — économisez {{total}} ({{perEvent}} par événement)",
+    savingsTwoClassTotal:
+      "2 classes par événement — économisez {{total}} ({{perEvent}} par événement)",
+    savingsOneClassPerEvent: "1 classe par événement — économisez {{perEvent}}",
+    savingsTwoClassPerEvent: "2 classes par événement — économisez {{perEvent}}",
+    renewSwitchFamily: "Renouveler en famille",
+    renewSwitchBackTier: "Retour à {{tier}}",
+    renewNoProductsForTier: "Aucune option pour ce type. Contactez le club.",
     adult: "Adulte",
     junior: "Junior",
     renewOptional: "Renouveler l'adhésion (facultatif)",

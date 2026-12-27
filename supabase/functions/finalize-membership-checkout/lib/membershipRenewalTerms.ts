@@ -10,7 +10,7 @@ export const DEFAULT_MEMBERSHIP_RENEWAL_SETTINGS = {
     term_end: { month: 6, day: 30 },
   },
   half_h2: {
-    renew_open: { month: 11, day: 1 },
+    renew_open: { month: 5, day: 1 },
     term_start: { month: 7, day: 1 },
     term_end: { month: 12, day: 31 },
   },
@@ -143,6 +143,63 @@ function termConfig(
     settings.full;
 }
 
+const MIN_JOIN_REMAINING_DAYS = 30;
+
+function daySpanInclusive(from: Date, to: Date) {
+  return Math.round((localMidnight(to) - localMidnight(from)) / 86400000);
+}
+
+function renewalOpenDateForPurchasedTerm(
+  cfg: { renew_open: { month: number; day: number }; term_start: { month: number; day: number } },
+  termStart: Date
+) {
+  const y = termStart.getFullYear();
+  let openAt = calendarDate(y, cfg.renew_open);
+  if (localMidnight(openAt) > localMidnight(termStart)) {
+    openAt = calendarDate(y - 1, cfg.renew_open);
+  }
+  return openAt;
+}
+
+function resolveJoinTermYear(
+  cfg: {
+    renew_open: { month: number; day: number };
+    term_start: { month: number; day: number };
+    term_end: { month: number; day: number };
+  },
+  asOf: Date
+) {
+  const today = localMidnight(asOf);
+  let termYear = today.getFullYear();
+  let guard = 0;
+
+  while (guard++ < 6) {
+    const start = calendarDate(termYear, cfg.term_start);
+    const end = calendarDate(termYear, cfg.term_end);
+
+    if (today > localMidnight(end)) {
+      termYear += 1;
+      continue;
+    }
+
+    if (daySpanInclusive(today, end) <= MIN_JOIN_REMAINING_DAYS) {
+      termYear += 1;
+      continue;
+    }
+
+    const nextTermStart = calendarDate(termYear + 1, cfg.term_start);
+    const openForNextTerm = renewalOpenDateForPurchasedTerm(cfg, nextTermStart);
+    if (today >= localMidnight(openForNextTerm) && today > localMidnight(start)) {
+      termYear += 1;
+      continue;
+    }
+
+    return termYear;
+  }
+
+  return termYear;
+}
+
 export function isMembershipRenewalOpen(
   settingsInput: unknown,
   product: { duration?: string | null; period?: string | null },
@@ -158,9 +215,37 @@ export function isMembershipRenewalOpen(
   if (!endCurrent) return true;
   if (today > localMidnight(endCurrent)) return true;
 
-  const y = endCurrent.getFullYear();
-  const openAt = calendarDate(y, cfg.renew_open);
-  const termEnd = calendarDate(y, cfg.term_end);
+  const termDates = computePurchasedTermDates(product, settingsInput, {
+    currentEndDate,
+    asOf,
+    action: "renew",
+  });
+  const termStart = parseIsoDate(termDates.start_date);
+  const termEnd = parseIsoDate(termDates.end_date);
+  if (!termStart || !termEnd) return false;
+
+  const openAt = renewalOpenDateForPurchasedTerm(cfg, termStart);
+  return today >= localMidnight(openAt) && today <= localMidnight(termEnd);
+}
+
+export function isMembershipJoinOpen(
+  settingsInput: unknown,
+  product: { duration?: string | null; period?: string | null },
+  asOf = new Date()
+) {
+  const settings = mergeMembershipRenewalSettings(settingsInput);
+  const key = productTermKey(product);
+  const cfg = termConfig(settings, key);
+  const today = localMidnight(asOf);
+  const termDates = computePurchasedTermDates(product, settingsInput, {
+    currentEndDate: null,
+    asOf,
+    action: "join",
+  });
+  const termStart = parseIsoDate(termDates.start_date);
+  const termEnd = parseIsoDate(termDates.end_date);
+  if (!termStart || !termEnd) return false;
+  const openAt = renewalOpenDateForPurchasedTerm(cfg, termStart);
   return today >= localMidnight(openAt) && today <= localMidnight(termEnd);
 }
 
@@ -181,10 +266,17 @@ export function computePurchasedTermDates(
   const endCurrent = parseIsoDate(currentEndDate);
 
   let termYear = today.getFullYear();
-  if (endCurrent) termYear = endCurrent.getFullYear();
+  if (endCurrent && action !== "join") termYear = endCurrent.getFullYear();
 
   let start = calendarDate(termYear, cfg.term_start);
   let end = calendarDate(termYear, cfg.term_end);
+
+  if (action === "join") {
+    termYear = resolveJoinTermYear(cfg, asOf);
+    start = calendarDate(termYear, cfg.term_start);
+    end = calendarDate(termYear, cfg.term_end);
+    return { start_date: toIsoDate(start), end_date: toIsoDate(end) };
+  }
 
   if (action === "renew" && endCurrent) {
     termYear = endCurrent.getFullYear();

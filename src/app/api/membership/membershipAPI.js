@@ -76,7 +76,7 @@ export async function activateHouseholdMembershipFromProduct({
   if (product.period) patch.period = product.period;
 
   const termDates = computePurchasedTermDates(product, membership_renewal_settings, {
-    currentEndDate: current_end_date,
+    currentEndDate: action === "join" ? null : current_end_date,
     action,
   });
   patch.start_date = termDates.start_date;
@@ -131,6 +131,7 @@ export async function applyMembershipJoinAndActivate({
   club_id,
   user_id,
   product,
+  membership_renewal_settings = null,
 }) {
   const rpcResult = await applyMembership({
     action: "join",
@@ -167,6 +168,8 @@ export async function applyMembershipJoinAndActivate({
     club_id,
     user_id,
     product,
+    membership_renewal_settings,
+    action: "join",
   });
 }
 

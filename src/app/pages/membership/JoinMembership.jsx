@@ -12,16 +12,29 @@ import useTheme from "@/app/providers/useTheme";
 import {
   allowedMembershipProductTypesFromDrivers,
   membershipJoinDriverNote,
+  membershipProductsForTier,
+  membershipTierDisplayName,
   normalizeMembershipProductType,
 } from "@/app/pages/profile/householdDriverLimits";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import PageTitle from "@/components/ui/PageTitle";
 import { useTranslation } from "@/app/i18n/I18nContext";
+import MembershipProductOptionList from "@/app/pages/membership/MembershipProductOptionList";
+import MembershipFlowSelectedSummary from "@/app/pages/membership/MembershipFlowSelectedSummary";
+import { useMembershipCheckoutReturn } from "@/app/pages/membership/useMembershipCheckoutReturn";
 
 import { supabase } from "@/supabaseClient";
 import { applyMembershipJoinAndActivate } from "@/app/api/membership/membershipAPI";
 import { redirectToMembershipCheckoutIfPaid } from "@/app/lib/membershipCheckout";
+import {
+  computePurchasedTermDates,
+  formatTermRange,
+  isMembershipJoinOpen,
+  mergeMembershipRenewalSettings,
+} from "@/app/lib/membershipRenewalTerms";
+
+const JOIN_TIER_ORDER = ["adult", "junior", "family"];
 
 export default function JoinMembership() {
   const { clubSlug } = useParams();
@@ -30,10 +43,16 @@ export default function JoinMembership() {
   const { club } = useClub();
   const { drivers, loadingDrivers } = useDrivers();
   const { membership, loadingMembership, refreshMembership } = useMembership();
+  const { checkoutMessage } = useMembershipCheckoutReturn({
+    clubSlug,
+    onSuccess: refreshMembership,
+    successRedirectPath: clubSlug ? `/${clubSlug}/app/membership` : null,
+  });
   const { palette } = useTheme();
   const { t } = useTranslation();
 
   const brand = palette?.primary || "#00438a";
+  const renewalSettings = mergeMembershipRenewalSettings(club?.membership_renewal_settings);
 
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -43,9 +62,6 @@ export default function JoinMembership() {
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState("");
 
-  /* ------------------------------------------------------------
-     LOAD MEMBERSHIP PRODUCTS FOR THIS CLUB
-  ------------------------------------------------------------ */
   useEffect(() => {
     if (loadingMembership) return;
     if (membership?.isMember) {
@@ -79,58 +95,68 @@ export default function JoinMembership() {
     [drivers]
   );
 
-  const eligibleProducts = useMemo(
-    () =>
-      products.filter((product) =>
-        allowedProductTypes.has(normalizeMembershipProductType(product.type))
-      ),
-    [products, allowedProductTypes]
-  );
-
   const driverJoinNote = useMemo(
     () => membershipJoinDriverNote(drivers),
     [drivers]
   );
 
+  const tierSections = useMemo(() => {
+    const now = new Date();
+    return JOIN_TIER_ORDER.filter((tier) => allowedProductTypes.has(tier))
+      .map((tier) => ({
+        tier,
+        products: membershipProductsForTier(products, tier).filter((product) =>
+          isMembershipJoinOpen(renewalSettings, product, now)
+        ),
+      }))
+      .filter((section) => section.products.length > 0);
+  }, [allowedProductTypes, products, renewalSettings]);
+
+  const visibleProducts = useMemo(
+    () => tierSections.flatMap((section) => section.products),
+    [tierSections]
+  );
+
   const selectedEligibleProduct = useMemo(() => {
     if (!selectedProduct) return null;
+    if (!visibleProducts.some((p) => p.id === selectedProduct.id)) return null;
     const normalized = normalizeMembershipProductType(selectedProduct.type);
     if (!allowedProductTypes.has(normalized)) return null;
     return selectedProduct;
-  }, [selectedProduct, allowedProductTypes]);
+  }, [selectedProduct, visibleProducts, allowedProductTypes]);
 
-  /* ------------------------------------------------------------
-     GROUP + SORT PRODUCTS BY TYPE
-     ORDER: Full → Half H1 → Half H2
-  ------------------------------------------------------------ */
-  const types = [...new Set(eligibleProducts.map((p) => p.type))];
+  useEffect(() => {
+    if (
+      selectedProduct &&
+      !visibleProducts.some((p) => p.id === selectedProduct.id)
+    ) {
+      setSelectedProduct(null);
+    }
+  }, [selectedProduct, visibleProducts]);
 
-  const productsByType = types.reduce((acc, type) => {
-    acc[type] = eligibleProducts
-      .filter((p) => p.type === type)
-      .sort((a, b) => {
-        // Full year always first
-        if (a.duration === "full" && b.duration !== "full") return -1;
-        if (b.duration === "full" && a.duration !== "full") return 1;
+  const joinTermForProduct = (product) => {
+    if (!product) return null;
+    return computePurchasedTermDates(product, renewalSettings, {
+      currentEndDate: null,
+      asOf: new Date(),
+      action: "join",
+    });
+  };
 
-        // Both half-year → sort by period H1 then H2
-        if (a.duration === "half" && b.duration === "half") {
-          if (a.period === "H1" && b.period === "H2") return -1;
-          if (a.period === "H2" && b.period === "H1") return 1;
-        }
+  const selectedTermPreview = selectedEligibleProduct
+    ? joinTermForProduct(selectedEligibleProduct)
+    : null;
 
-        return 0;
-      });
-
-    return acc;
-  }, {});
-
-  /* ------------------------------------------------------------
-     HANDLE JOIN
-  ------------------------------------------------------------ */
   const handleJoin = async () => {
     if (!selectedEligibleProduct) {
       setError("Please select a membership option.");
+      return;
+    }
+
+    if (!isMembershipJoinOpen(renewalSettings, selectedEligibleProduct, new Date())) {
+      setError(
+        "This membership term is not open yet. Choose another option or contact the club."
+      );
       return;
     }
 
@@ -168,6 +194,7 @@ export default function JoinMembership() {
       club_id: club?.id,
       user_id: user?.id,
       product: selectedEligibleProduct,
+      membership_renewal_settings: renewalSettings,
     });
 
     if (error) {
@@ -180,9 +207,9 @@ export default function JoinMembership() {
     navigate(`/${clubSlug}/app/membership`, { replace: true });
   };
 
-  /* ------------------------------------------------------------
-     RENDER
-  ------------------------------------------------------------ */
+  const optionsLoading = loading || loadingDrivers;
+  const hasOptions = tierSections.length > 0;
+
   return (
     <div className="min-h-screen w-full bg-background text-text-base">
 
@@ -192,10 +219,11 @@ export default function JoinMembership() {
         style={{ color: brand }}
       />
 
-      {/* MAIN */}
       <main className="app-page-main space-y-8">
+        {checkoutMessage && (
+          <p className="text-sm text-text-muted text-center">{checkoutMessage}</p>
+        )}
 
-        {/* CARD */}
         <Card
           noPadding
           className="w-full rounded-xl shadow-sm overflow-hidden !p-0 !pt-0"
@@ -204,7 +232,6 @@ export default function JoinMembership() {
             background: "white",
           }}
         >
-          {/* BLUE HEADER BAR */}
           <div
             className="px-5 py-3"
             style={{ background: brand, color: "white" }}
@@ -214,88 +241,73 @@ export default function JoinMembership() {
             </h2>
           </div>
 
-          {/* BODY */}
           <div className="p-6 space-y-6">
 
-            {/* LOADING */}
-            {(loading || loadingDrivers) && (
+            {!optionsLoading && driverJoinNote && (
+              <p className="membership-flow-callout">{driverJoinNote}</p>
+            )}
+
+            {!optionsLoading && hasOptions && !selectedEligibleProduct && (
+              <p className="text-sm text-text-muted m-0">
+                {t("membershipUi.renewChooseBelow")}
+              </p>
+            )}
+
+            {!optionsLoading && selectedTermPreview && selectedEligibleProduct && (
+              <MembershipFlowSelectedSummary
+                clubId={club?.id}
+                term={selectedTermPreview}
+                product={selectedEligibleProduct}
+              />
+            )}
+
+            {optionsLoading && (
               <p className="text-sm text-text-muted">Loading membership options…</p>
             )}
 
-            {driverJoinNote && !loading && !loadingDrivers && (
-              <p className="text-sm text-text-muted">{driverJoinNote}</p>
-            )}
-
-            {/* MEMBERSHIP TYPES */}
-            {!loading && !loadingDrivers && types.length === 0 && (
-              <p className="text-sm text-text-muted">
-                No membership options match your current drivers. Adjust your drivers in
+            {!optionsLoading && !hasOptions && (
+              <p className="text-sm text-text-muted m-0">
+                No membership options match your household right now. Adjust drivers in
                 Driver Manager or contact the club.
               </p>
             )}
 
-            {!loading && !loadingDrivers && types.length > 0 && (
-              <div className="space-y-6">
-                {types.map((type) => (
-                  <div key={type} className="space-y-3">
+            {!optionsLoading &&
+              tierSections.map(({ tier, products: tierProducts }) => (
+                <div key={tier} className="space-y-4">
+                  <h3 className="membership-flow-tier-title">
+                    {tierProducts[0]?.name || membershipTierDisplayName(tier)}
+                  </h3>
 
-                    {/* TYPE LABEL */}
-                    <h3 className="text-base font-semibold capitalize">
-                      {productsByType[type][0]?.name || type}
-                    </h3>
-
-                    {/* PRODUCT OPTIONS FOR THIS TYPE */}
-                    <div className="space-y-3">
-                      {productsByType[type].map((product) => {
-                        const isSelected = selectedEligibleProduct?.id === product.id;
-
-                        return (
-                          <button
-                            key={product.id}
-                            onClick={() => setSelectedProduct(product)}
-                            className="w-full text-left rounded-md px-5 py-4 transition"
-                            style={{
-                              background: "#FFFFFF",
-                              border: `2px solid ${
-                                isSelected ? brand : "rgba(0,0,0,0.08)"
-                              }`,
-                              boxShadow: isSelected
-                                ? `0 0 0 3px ${brand}22`
-                                : "0 1px 2px rgba(0,0,0,0.06)",
-                            }}
-                          >
-                            <div className="flex items-center justify-between">
-                              <span className="font-medium text-text-base">
-                                {product.duration === "full"
-                                  ? "Full Year"
-                                  : "Half Year"}{" "}
-                                {product.period ? `(${product.period})` : ""}
-                              </span>
-
-                              <span className="text-text-muted text-sm">
-                                ${product.price}
-                              </span>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+                  <MembershipProductOptionList
+                    club={club}
+                    products={tierProducts}
+                    selectedProductId={selectedEligibleProduct?.id}
+                    onSelect={setSelectedProduct}
+                    termCaption={t("membershipUi.renewTermOnOption")}
+                    termLabelForProduct={(product) => {
+                      const term = joinTermForProduct(product);
+                      return term
+                        ? formatTermRange(term.start_date, term.end_date)
+                        : null;
+                    }}
+                  />
+                </div>
+              ))}
 
             {error && <p className="text-sm text-red-500">{error}</p>}
 
-            {/* CTA */}
-            <div className="flex justify-end pt-2">
-              <Button
-                className="w-auto px-5 py-2"
-                disabled={!selectedEligibleProduct || processing}
-                onClick={handleJoin}
-              >
-                {processing ? "Processing…" : "Join the Club"}
-              </Button>
+            <div className="membership-flow-footer-actions">
+              <span />
+              <div className="flex flex-col sm:flex-row justify-end gap-3">
+                <Button
+                  className="w-auto px-5 py-2"
+                  disabled={!selectedEligibleProduct || processing}
+                  onClick={handleJoin}
+                >
+                  {processing ? "Processing…" : t("membershipUi.joinMembership")}
+                </Button>
+              </div>
             </div>
 
           </div>

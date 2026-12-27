@@ -1,7 +1,7 @@
 // src/app/pages/membership/RenewMembership.jsx
 
-import { useEffect, useState } from "react";
-import { useParams, useNavigate, useLocation } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import { IdentificationIcon } from "@heroicons/react/24/solid";
 
 import { useClub } from "@/app/providers/ClubProvider";
@@ -25,6 +25,14 @@ import {
 import { useAuth } from "@/app/providers/AuthProvider";
 import { useMembershipCheckoutReturn } from "@/app/pages/membership/useMembershipCheckoutReturn";
 import { membershipDisplayStatus } from "@/app/lib/membershipTermStatus";
+import MembershipProductOptionList from "@/app/pages/membership/MembershipProductOptionList";
+import MembershipFlowSelectedSummary from "@/app/pages/membership/MembershipFlowSelectedSummary";
+import {
+  canUpgradeMembershipToFamily,
+  membershipProductsForTier,
+  membershipTierDisplayName,
+  normalizeMembershipProductType,
+} from "@/app/pages/profile/householdDriverLimits";
 
 export default function RenewMembership() {
   const { clubSlug } = useParams();
@@ -75,40 +83,66 @@ export default function RenewMembership() {
     loadProducts();
   }, [club?.id]);
 
-  /* ------------------------------------------------------------
-     GROUP + SORT PRODUCTS BY TYPE
-     ORDER: Full → Half (Jan–Jun) → Half (Jul–Dec)
-  ------------------------------------------------------------ */
-  const types = [...new Set(products.map((p) => p.type))];
-
-  const productsByType = types.reduce((acc, type) => {
-    acc[type] = products
-      .filter((p) => p.type === type)
-      .sort((a, b) => {
-        // Full year always first
-        if (a.duration === "full" && b.duration !== "full") return -1;
-        if (b.duration === "full" && a.duration !== "full") return 1;
-
-        // Both half-year → sort by period
-        const order = ["Jan–Jun", "Jul–Dec"];
-        return order.indexOf(a.period) - order.indexOf(b.period);
-      });
-
-    return acc;
-  }, {});
-
+  const householdTier = normalizeMembershipProductType(membership?.membership_type);
   const isLifeMember = membership?.is_life_member === true;
   const renewalSettings = mergeMembershipRenewalSettings(club?.membership_renewal_settings);
+  const isExpiredMember =
+    !isLifeMember && membershipDisplayStatus(membership) === "expired";
+
+  const tierProductsAll = useMemo(
+    () => membershipProductsForTier(products, householdTier),
+    [products, householdTier]
+  );
+
+  const tierProducts = useMemo(() => {
+    if (isLifeMember) return tierProductsAll;
+    const now = new Date();
+    return tierProductsAll.filter((product) =>
+      isMembershipRenewalOpen(
+        renewalSettings,
+        product,
+        now,
+        membership?.end_date
+      )
+    );
+  }, [tierProductsAll, isLifeMember, renewalSettings, membership?.end_date]);
+
+  useEffect(() => {
+    setSelectedProduct(null);
+  }, [householdTier, membership?.id]);
+
+  useEffect(() => {
+    if (
+      selectedProduct &&
+      !tierProducts.some((p) => p.id === selectedProduct.id)
+    ) {
+      setSelectedProduct(null);
+    }
+  }, [selectedProduct, tierProducts]);
+
+  const renewalWindowOpen =
+    Boolean(membership?.end_date) &&
+    (isLifeMember || tierProducts.length > 0 || isExpiredMember);
 
   useEffect(() => {
     if (!clubSlug || !membership || loading) return;
     if (isLifeMember) return;
     const params = new URLSearchParams(location.search);
     if (params.get("checkout_id")) return;
-    if (membershipDisplayStatus(membership) !== "expired") {
+    const mayStayOnRenew = isExpiredMember || renewalWindowOpen;
+    if (!mayStayOnRenew) {
       navigate(`/${clubSlug}/app/membership`, { replace: true });
     }
-  }, [clubSlug, membership, loading, isLifeMember, navigate, location.search]);
+  }, [
+    clubSlug,
+    membership,
+    loading,
+    isLifeMember,
+    isExpiredMember,
+    renewalWindowOpen,
+    navigate,
+    location.search,
+  ]);
 
   const selectedTermPreview =
     selectedProduct && membership
@@ -118,11 +152,13 @@ export default function RenewMembership() {
         })
       : null;
 
-  const renewalWindowOpen =
-    Boolean(membership?.end_date) &&
-    products.some((product) =>
-      isMembershipRenewalOpen(renewalSettings, product, new Date(), membership.end_date)
-    );
+  const renewTermForProduct = (product) => {
+    if (!product || !membership) return null;
+    return computePurchasedTermDates(product, renewalSettings, {
+      currentEndDate: membership.end_date,
+      action: "renew",
+    });
+  };
 
   /* ------------------------------------------------------------
      HANDLE RENEW
@@ -187,6 +223,8 @@ export default function RenewMembership() {
         setError(checkout.error);
         return;
       }
+      setError("Payment could not be started. Check club Stripe Connect or try again.");
+      return;
     }
 
     const rpcResult = await applyMembership({
@@ -259,92 +297,74 @@ export default function RenewMembership() {
           {/* BODY */}
           <div className="p-6 space-y-6">
 
-            {!loading && membership?.end_date && !renewalWindowOpen && !isLifeMember && (
+            {!loading && isExpiredMember && membership?.end_date && !renewalWindowOpen && (
               <p className="text-sm text-text-muted m-0">
                 Renewals for your current term are not open yet. The club will notify you when
                 the next renewal window opens.
               </p>
             )}
 
-            {/* LOADING */}
+            {!loading && isExpiredMember && renewalWindowOpen && (
+              <p className="membership-flow-callout">{t("membershipUi.renewExpiredLead")}</p>
+            )}
+
+            {!loading &&
+              !isExpiredMember &&
+              membership?.start_date &&
+              membership?.end_date && (
+                <p className="membership-flow-callout">
+                  {t("membershipUi.renewCurrentTerm", {
+                    term: formatTermRange(membership.start_date, membership.end_date),
+                  })}
+                </p>
+              )}
+
+            {!loading && renewalWindowOpen && !selectedProduct && !isExpiredMember && (
+              <p className="text-sm text-text-muted m-0">{t("membershipUi.renewChooseBelow")}</p>
+            )}
+
+            {!loading && selectedTermPreview && selectedProduct && (
+              <MembershipFlowSelectedSummary
+                clubId={club?.id}
+                term={selectedTermPreview}
+                product={selectedProduct}
+              />
+            )}
+
             {loading && (
               <p className="text-sm text-text-muted">Loading membership options…</p>
             )}
 
-            {/* MEMBERSHIP TYPES */}
-            {!loading && (
-              <div className="space-y-6">
-                {types.map((type) => (
-                  <div key={type} className="space-y-3">
+            {!loading && tierProducts.length > 0 && (
+              <div className="space-y-4">
+                <h3 className="membership-flow-tier-title">
+                  {tierProducts[0]?.name ||
+                    membershipTierDisplayName(householdTier)}
+                </h3>
 
-                    {/* TYPE LABEL */}
-                    <h3 className="text-base font-semibold capitalize">
-                      {productsByType[type][0]?.name || type}
-                    </h3>
-
-                    {/* PRODUCT OPTIONS */}
-                    <div className="space-y-3">
-                      {productsByType[type].map((product) => {
-                        const isSelected = selectedProduct?.id === product.id;
-                        const productRenewOpen = isMembershipRenewalOpen(
-                          renewalSettings,
-                          product,
-                          new Date(),
-                          membership?.end_date
-                        );
-
-                        return (
-                          <button
-                            key={product.id}
-                            type="button"
-                            disabled={!productRenewOpen && !isLifeMember}
-                            onClick={() => productRenewOpen && setSelectedProduct(product)}
-                            className="w-full text-left rounded-md px-5 py-4 transition disabled:opacity-50 disabled:cursor-not-allowed"
-                            style={{
-                              background: "#FFFFFF",
-                              border: `2px solid ${
-                                isSelected ? brand : "rgba(0,0,0,0.08)"
-                              }`,
-                              boxShadow: isSelected
-                                ? `0 0 0 3px ${brand}22`
-                                : "0 1px 2px rgba(0,0,0,0.06)",
-                            }}
-                          >
-                            <div className="flex items-center justify-between">
-                              <span className="font-medium text-text-base">
-                                {product.duration === "full"
-                                  ? "Full Year"
-                                  : "Half Year"}{" "}
-                                {product.period ? `(${product.period})` : ""}
-                              </span>
-
-                              <span className="text-text-muted text-sm">
-                                ${product.price}
-                              </span>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
+                <MembershipProductOptionList
+                  club={club}
+                  products={tierProducts}
+                  selectedProductId={selectedProduct?.id}
+                  onSelect={setSelectedProduct}
+                  termCaption={t("membershipUi.renewTermOnOption")}
+                  termLabelForProduct={(product) => {
+                    const term = renewTermForProduct(product);
+                    return term
+                      ? formatTermRange(term.start_date, term.end_date)
+                      : null;
+                  }}
+                />
               </div>
             )}
 
-            {error && <p className="text-sm text-red-500">{error}</p>}
-
-            {selectedTermPreview && (
+            {!loading && tierProducts.length === 0 && (
               <p className="text-sm text-text-muted m-0">
-                Renews for{" "}
-                <strong>
-                  {formatTermRange(
-                    selectedTermPreview.start_date,
-                    selectedTermPreview.end_date
-                  )}
-                </strong>
-                .
+                {t("membershipUi.renewNoProductsForTier")}
               </p>
             )}
+
+            {error && <p className="text-sm text-red-500">{error}</p>}
 
             {isLifeMember && (
               <p className="text-sm text-text-muted">
@@ -353,36 +373,40 @@ export default function RenewMembership() {
               </p>
             )}
 
-            {/* CTA */}
-            <div className="flex flex-col sm:flex-row justify-end gap-3 pt-2">
-              {isLifeMember && (
-                <Button
-                  variant="secondary"
-                  className="w-auto px-5 py-2"
-                  disabled={processing}
-                  onClick={() => handleRenew({ skipPayment: true })}
+            <div className="membership-flow-footer-actions">
+              {canUpgradeMembershipToFamily(membership?.membership_type) ? (
+                <Link
+                  to={`/${clubSlug}/app/membership/upgrade`}
+                  className="membership-flow-footer-link"
                 >
-                  {processing ? "Saving…" : "Continue without paying"}
-                </Button>
+                  {t("membershipUi.upgradeFamily")}
+                </Link>
+              ) : (
+                <span />
               )}
-              <Button
-                className="w-auto px-5 py-2"
-                disabled={
-                  !selectedProduct ||
-                  processing ||
-                  (!isLifeMember &&
-                    selectedProduct &&
-                    !isMembershipRenewalOpen(
-                      renewalSettings,
-                      selectedProduct,
-                      new Date(),
-                      membership?.end_date
-                    ))
-                }
-                onClick={() => handleRenew()}
-              >
-                {processing ? "Processing…" : isLifeMember ? "Pay to renew" : "Renew Membership"}
-              </Button>
+              <div className="flex flex-col sm:flex-row justify-end gap-3">
+                {isLifeMember && (
+                  <Button
+                    variant="secondary"
+                    className="w-auto px-5 py-2"
+                    disabled={processing}
+                    onClick={() => handleRenew({ skipPayment: true })}
+                  >
+                    {processing ? "Saving…" : "Continue without paying"}
+                  </Button>
+                )}
+                <Button
+                  className="w-auto px-5 py-2"
+                  disabled={!selectedProduct || processing}
+                  onClick={() => handleRenew()}
+                >
+                  {processing
+                    ? "Processing…"
+                    : isLifeMember
+                      ? "Pay to renew"
+                      : "Renew Membership"}
+                </Button>
+              </div>
             </div>
 
           </div>

@@ -380,6 +380,32 @@ export default {
     membership: "Membership",
     householdMembersTitle: "Household Members",
     renewMembership: "Renew Membership",
+    joinMembership: "Join the Club",
+    renewTermHeading: "You're paying for",
+    renewTermOnOption: "Covers",
+    renewCurrentTerm: "You're a member for {{term}}.",
+    renewExpiredLead:
+      "Your membership has ended. Choose a membership below to sign up for the dates shown.",
+    renewChooseBelow: "Choose the membership you want. Each option shows the dates you'll be covered for.",
+    productDescAdultFull: "Single adult member — one driver on the membership.",
+    productDescJuniorFull: "One junior member — one driver aged 16 and under.",
+    productDescFamilyFull:
+      "Household membership — up to {{adults}} adults and {{juniors}} juniors (under 16).",
+    savingsLoading: "Estimating race-fee savings…",
+    savingsLeadEvents:
+      "Based on {{count}} race days left in this membership period (vs non‑member entry fees):",
+    savingsLeadPerEvent: "Member vs non‑member race fees per event:",
+    savingsPriorYearHint: "(Using last season’s schedule as a guide.)",
+    savingsDefaultPricingHint: "(Using club default entry fees.)",
+    savingsOneClassTotal:
+      "1 class each event — save {{total}} ({{perEvent}} per event)",
+    savingsTwoClassTotal:
+      "2 classes each event — save {{total}} ({{perEvent}} per event)",
+    savingsOneClassPerEvent: "1 class each event — save {{perEvent}}",
+    savingsTwoClassPerEvent: "2 classes each event — save {{perEvent}}",
+    renewSwitchFamily: "Renew as family instead",
+    renewSwitchBackTier: "Back to {{tier}}",
+    renewNoProductsForTier: "No membership options are set up for this type. Contact the club.",
     adult: "Adult",
     junior: "Junior",
     renewOptional: "Renew Membership (optional)",

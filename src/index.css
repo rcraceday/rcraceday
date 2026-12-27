@@ -1309,6 +1309,200 @@ html.body-drawer-open body {
   gap: 24px;
 }
 
+/* Membership join / renew product picker */
+.membership-flow-callout {
+  border-radius: 12px;
+  border: 1px solid var(--theme-border, #e5e7eb);
+  background: color-mix(in srgb, var(--surface-alt, #f8fafc) 90%, white);
+  padding: 14px 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-base, #1f2937);
+  margin: 0;
+}
+
+.membership-flow-tier-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.membership-flow-tier-title {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0;
+  text-transform: capitalize;
+  color: var(--theme-text, #1f2937);
+}
+
+.membership-product-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.membership-product-option {
+  width: 100%;
+  text-align: left;
+  border-radius: 8px;
+  padding: 16px 20px;
+  border: 2px solid color-mix(in srgb, var(--theme-border, #e5e7eb) 85%, transparent);
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.membership-product-option:hover:not(:disabled) {
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+
+.membership-product-option:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.membership-product-option--selected {
+  border-color: var(--theme-primary, #00438a);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary, #00438a) 18%, transparent);
+}
+
+.membership-product-option__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.membership-product-option__label {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.membership-product-option__desc {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-muted, #6b7280);
+}
+
+.membership-product-option__price {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--theme-primary, #00438a);
+  white-space: nowrap;
+}
+
+.membership-product-option__term {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--theme-border, #e5e7eb) 60%, transparent);
+  font-size: 13px;
+  color: var(--text-muted, #6b7280);
+}
+
+.membership-product-option__term strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-base, #1f2937);
+}
+
+.membership-flow-selected-summary {
+  border-radius: 12px;
+  border: 2px solid var(--theme-primary, #00438a);
+  background: color-mix(in srgb, var(--theme-primary, #00438a) 8%, white);
+  padding: 16px 18px;
+}
+
+.membership-flow-selected-summary__label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted, #6b7280);
+  margin: 0 0 4px;
+}
+
+.membership-flow-selected-summary__dates {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--theme-primary, #00438a);
+  margin: 0;
+}
+
+.membership-flow-selected-summary__savings {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid color-mix(in srgb, var(--theme-primary, #00438a) 25%, transparent);
+}
+
+.membership-flow-selected-summary__savings--muted {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--text-muted, #6b7280);
+}
+
+.membership-flow-selected-summary__savings-lead {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-muted, #6b7280);
+}
+
+.membership-flow-selected-summary__savings-list {
+  margin: 0;
+  padding: 0 0 0 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-base, #1f2937);
+}
+
+.membership-flow-selected-summary__savings-list li {
+  margin: 4px 0;
+}
+
+.membership-flow-footer-link {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--theme-primary, #00438a);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.membership-flow-footer-link:hover {
+  opacity: 0.85;
+}
+
+.membership-flow-footer-actions {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: stretch;
+  gap: 12px;
+  padding-top: 8px;
+}
+
+@media (min-width: 640px) {
+  .membership-flow-footer-actions {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
 /* Avoid double horizontal constraint inside app-column */
 .app-column > div > main,
 .app-column > main {

@@ -39,6 +39,60 @@ export function canUpgradeMembershipToFamily(membershipType) {
   return type === "adult" || type === "junior";
 }
 
+function membershipTermKey(product) {
+  return `${product?.duration || "full"}:${String(product?.period || "").trim()}`.toLowerCase();
+}
+
+export function sortMembershipProducts(products) {
+  const list = Array.isArray(products) ? [...products] : [];
+  return list.sort((a, b) => {
+    if (a.duration === "full" && b.duration !== "full") return -1;
+    if (b.duration === "full" && a.duration !== "full") return 1;
+    if (a.duration === "half" && b.duration === "half") {
+      if (a.period === "H1" && b.period === "H2") return -1;
+      if (a.period === "H2" && b.period === "H1") return 1;
+      const order = ["Jan–Jun", "Jul–Dec"];
+      return order.indexOf(a.period) - order.indexOf(b.period);
+    }
+    return 0;
+  });
+}
+
+/** One row per duration/period (catalog sometimes duplicates type labels). */
+export function dedupeMembershipProductsByTerm(products) {
+  const byKey = new Map();
+  for (const product of products || []) {
+    const key = membershipTermKey(product);
+    const existing = byKey.get(key);
+    if (!existing || Number(product.price) < Number(existing.price)) {
+      byKey.set(key, product);
+    }
+  }
+  return sortMembershipProducts([...byKey.values()]);
+}
+
+export function membershipProductsForTier(products, tier) {
+  const normalized = normalizeMembershipProductType(tier);
+  const filtered = (products || []).filter(
+    (p) => normalizeMembershipProductType(p.type) === normalized
+  );
+  return dedupeMembershipProductsByTerm(filtered);
+}
+
+export function membershipProductDurationLabel(product) {
+  if (product?.duration === "full") return "Full Year";
+  const period = product?.period ? ` (${product.period})` : "";
+  return `Half Year${period}`;
+}
+
+export function membershipTierDisplayName(tier) {
+  const type = normalizeMembershipProductType(tier);
+  if (type === "family") return "Family";
+  if (type === "junior") return "Junior";
+  if (type === "adult") return "Single";
+  return type || "Membership";
+}
+
 export function membershipUpgradeDifferenceAmount(currentPrice, targetPrice) {
   return Math.max(Number(targetPrice || 0) - Number(currentPrice || 0), 0);
 }
