@@ -20,7 +20,6 @@ const NominationsComplete = () => {
   const [total, setTotal] = useState(0);
 
   const [isSquareLoading, setIsSquareLoading] = useState(false);
-  const [isPayPalLoading, setIsPayPalLoading] = useState(false);
   const [paymentError, setPaymentError] = useState(null);
 
   const calculateTotal = useCallback((classList) => {
@@ -84,14 +83,10 @@ const handleReturnToNominations = () => {
 
     setPaymentError(null);
 
-    if (provider === "square") setIsSquareLoading(true);
-    if (provider === "paypal") setIsPayPalLoading(true);
+    setIsSquareLoading(true);
 
     try {
-      const endpoint =
-        provider === "square"
-          ? "/api/payments/square/create-session"
-          : "/api/payments/paypal/create-session";
+      const endpoint = "/api/payments/square/create-session";
 
       const res = await fetch(endpoint, {
         method: "POST",
@@ -121,8 +116,7 @@ const handleReturnToNominations = () => {
         err?.message || t("nominationsFlow.paymentStartError")
       );
     } finally {
-      if (provider === "square") setIsSquareLoading(false);
-      if (provider === "paypal") setIsPayPalLoading(false);
+      setIsSquareLoading(false);
     }
   };
 
@@ -307,13 +301,12 @@ const handleReturnToNominations = () => {
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-                  {/* SQUARE */}
+                <div className="grid grid-cols-1 gap-3 mt-4">
                   <button
                     onClick={() => handlePayment("square")}
-                    disabled={isSquareLoading || isPayPalLoading}
+                    disabled={isSquareLoading}
                     className={`rounded-xl px-4 py-3 text-sm font-semibold border transition-colors ${
-                      isSquareLoading || isPayPalLoading
+                      isSquareLoading
                         ? "bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed"
                         : "bg-sky-500 text-slate-950 border-sky-400 hover:bg-sky-400"
                     }`}
@@ -327,29 +320,6 @@ const handleReturnToNominations = () => {
                       <span className="flex items-center gap-2">
                         <span className="text-base font-bold">□</span>
                         {t("nominationsFlow.payWithSquare")}
-                      </span>
-                    )}
-                  </button>
-
-                  {/* PAYPAL */}
-                  <button
-                    onClick={() => handlePayment("paypal")}
-                    disabled={isSquareLoading || isPayPalLoading}
-                    className={`rounded-xl px-4 py-3 text-sm font-semibold border transition-colors ${
-                      isSquareLoading || isPayPalLoading
-                        ? "bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed"
-                        : "bg-amber-400 text-slate-950 border-amber-300 hover:bg-amber-300"
-                    }`}
-                  >
-                    {isPayPalLoading ? (
-                      <span className="flex items-center gap-2">
-                        <span className="h-4 w-4 rounded-full border-2 border-slate-900 border-t-slate-50 animate-spin" />
-                        {t("nominationsFlow.redirectingPaypal")}
-                      </span>
-                    ) : (
-                      <span className="flex items-center gap-2">
-                        <span className="text-base font-black italic">P</span>
-                        {t("nominationsFlow.payWithPaypal")}
                       </span>
                     )}
                   </button>

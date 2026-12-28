@@ -170,6 +170,8 @@ The frontend has **no** Stripe publishable key — only Supabase Edge Functions 
 3. **Clubs** — test Connect accounts do not carry over. Either run `scripts/stripe-go-live-reset-club-connect.sql` once in the SQL editor, or each club admin uses **Create new Stripe connection** under **Admin → Settings → Payments** (after the updated `create-connect-account-link` is deployed). Clubs complete Stripe onboarding with **real** business and payout details.
 
 4. **Smoke test** — one club Connect “Ready”, enable **online card checkout**, then a small live nomination or membership payment; confirm webhook delivery in Stripe and paid status in the app.
+
+**Admin payment settings UI:** Club admins must only see **Stripe Connect** + toggles (no API secrets in the browser). Secrets belong in **Supabase Edge secrets** only. After deploying a frontend build from `main` (commit `97001ae` or later), run `scripts/remove-club-payment-credentials-browser-access.sql` so legacy BYO `club_payment_credentials` cannot be read via the old UI if a cached bundle is still open.
 - `send-recovery-email` secrets:
   - **SMTP** (on Edge, ports **25 and 587 are blocked** — use **465** or your provider’s alternate port such as **2525** / **2587**): `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, optional `SMTP_PORT` (default `465`), `SMTP_SECURE`
   - **Resend (HTTPS)** fallback: `RESEND_API_KEY` (already used when `EMAIL_TRANSPORT=auto` and SMTP port is 587, or when SMTP send fails)

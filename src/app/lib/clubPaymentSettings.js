@@ -7,11 +7,10 @@ function isObject(value) {
   return value != null && typeof value === "object" && !Array.isArray(value);
 }
 
+/** Only club-safe fields — never paypal/BYO keys in admin UI or payment_settings writes. */
 export function mergePaymentSettings(raw) {
   if (!isObject(raw)) return { ...DEFAULT_PAYMENT_SETTINGS };
   return {
-    ...DEFAULT_PAYMENT_SETTINGS,
-    ...raw,
     allow_pay_at_track: raw.allow_pay_at_track === true,
     stripe_enabled: raw.stripe_enabled !== false,
   };
@@ -32,10 +31,6 @@ export function stripeConnectReady(club, settings) {
 /** @deprecated use stripeConnectReady */
 export function stripeCheckoutAvailable(settings, club) {
   return stripeConnectReady(club, settings);
-}
-
-export function paypalCheckoutAvailable() {
-  return false;
 }
 
 export function anyOnlineCheckoutAvailable(settings, club) {

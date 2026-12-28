@@ -448,7 +448,7 @@ export default {
       tracksClassesShort: "Tracks & Classes",
       tracksClassesDesc: "Track layouts and race classes",
       paymentsShort: "Payments",
-      paymentsDesc: "Stripe, PayPal, and pay at track for nominations",
+      paymentsDesc: "Stripe Connect and pay at track for nominations and memberships",
       email: "Email Settings",
       brandingCard: "Branding",
       maintenance: "Maintenance",
