@@ -3,6 +3,7 @@
 ## Project Commands
 
 - Install dependencies: `pnpm install`
+- Pre-push check (frozen lockfile + build): `pnpm check`
 - Start development: `pnpm dev`
 - Lint all files: `pnpm lint`
 - Build production output: `pnpm build`

@@ -15,8 +15,23 @@ Supabase project (URL + anon key)
 VS Code (recommended)
 
 📦 Install Dependencies
-bash
-npm install
+
+```bash
+pnpm install
+```
+
+### Lockfile and production deploys (Cloudflare Pages)
+
+Production builds run `pnpm install --frozen-lockfile`. If `package.json` and `pnpm-lock.yaml` diverge, **the deploy fails** and **the site stays on the last successful build** (often an older UI).
+
+**Prevent this:**
+
+1. Use **pnpm only** — do not run `npm install` (it can change `package.json` or create `package-lock.json`).
+2. After any `package.json` change, run `pnpm install` and **commit `pnpm-lock.yaml` in the same commit**.
+3. Before pushing, run `pnpm check` (frozen lockfile + production build) — same checks as GitHub Actions and Cloudflare.
+4. GitHub Actions **CI** on `main` / PRs must pass before you rely on a deploy.
+
+If CI or Cloudflare fails with `ERR_PNPM_OUTDATED_LOCKFILE`, run `pnpm install` locally, commit the updated lockfile, and push again.
 🔐 Environment Variables
 Create a .env file in the project root:
 

@@ -8,6 +8,9 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+package-lock.json
+yarn.lock
+npm-shrinkwrap.json
 dist
 dist-ssr
 *.local
