@@ -6,7 +6,11 @@ import {
   requireClubSettingsAdmin,
   requireUser,
 } from "./lib/supabaseAdmin.ts";
-import { syncClubConnectStatus } from "./lib/stripe.ts";
+import {
+  clearClubConnectInDb,
+  stripeAccountMissingError,
+  syncClubConnectStatus,
+} from "./lib/stripe.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -37,7 +41,16 @@ Deno.serve(async (req) => {
 
     const accountId = String(club.stripe_connect_account_id || "").trim();
     if (accountId) {
-      await syncClubConnectStatus(admin, clubId, accountId);
+      try {
+        await syncClubConnectStatus(admin, clubId, accountId);
+      } catch (syncErr) {
+        const msg = syncErr instanceof Error ? syncErr.message : String(syncErr);
+        if (stripeAccountMissingError(msg)) {
+          await clearClubConnectInDb(admin, clubId);
+        } else {
+          throw syncErr;
+        }
+      }
     }
 
     const { data: refreshed } = await admin

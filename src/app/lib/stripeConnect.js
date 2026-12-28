@@ -62,11 +62,15 @@ async function invokeStripeConnect(supabase, functionName, payload) {
   return { data, error: null };
 }
 
-export function createConnectAccountLink(supabase, { clubId, clubSlug }) {
+export function createConnectAccountLink(
+  supabase,
+  { clubId, clubSlug, replaceConnectAccount = false }
+) {
   return invokeStripeConnect(supabase, "create-connect-account-link", {
     clubId,
     clubSlug,
     siteOrigin: getPublicSiteOrigin(),
+    ...(replaceConnectAccount ? { replaceConnectAccount: true } : {}),
   });
 }
 

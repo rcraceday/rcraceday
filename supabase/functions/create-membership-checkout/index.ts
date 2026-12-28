@@ -3,9 +3,10 @@
 import { json, corsHeaders } from "./lib/http.ts";
 import { adminClient, requireUser } from "./lib/supabaseAdmin.ts";
 import { platformFeeMembershipCents, roundMoney } from "./lib/fees.ts";
-import { createConnectCheckoutSession } from "./lib/stripe.ts";
+import { createConnectCheckoutSession, stripeLiveMode } from "./lib/stripe.ts";
 import {
   assertHttpUrl,
+  assertHttpsUrlsForLiveStripe,
   clubMembershipReturnUrl,
   resolveSiteOriginForConnect,
 } from "./lib/siteUrl.ts";
@@ -139,13 +140,16 @@ Deno.serve(async (req) => {
 
     const checkoutId = checkout.id as string;
     const slug = clubSlug || club.slug || "";
+    const livemode = stripeLiveMode();
     const siteOrigin = resolveSiteOriginForConnect(
       Deno.env.get("SITE_URL"),
-      body?.siteOrigin
+      body?.siteOrigin,
+      { stripeLiveMode: livemode }
     );
     const returnBase = clubMembershipReturnUrl(siteOrigin, slug, action);
     const successUrl = `${returnBase}?checkout=success&checkout_id=${checkoutId}&checkout_type=membership`;
     const cancelUrl = `${returnBase}?checkout=cancelled&checkout_id=${checkoutId}&checkout_type=membership`;
+    assertHttpsUrlsForLiveStripe([successUrl, cancelUrl], livemode);
     assertHttpUrl(successUrl, "Stripe success URL");
     assertHttpUrl(cancelUrl, "Stripe cancel URL");
 

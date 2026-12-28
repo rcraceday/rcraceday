@@ -677,6 +677,9 @@ export default {
       connectPending: "Status: Stripe is reviewing your account",
       connectReady: "Status: Ready to accept online payments",
       connectAccountId: "Connected account: {{id}}",
+      connectReplace: "Create new Stripe connection",
+      connectReplaceConfirm:
+        "This clears the club’s saved Stripe Connect account and starts live onboarding from scratch. Use this after switching the platform from Stripe test to live keys. Continue?",
       checkoutTitle: "Checkout options",
       checkoutHint:
         "When Stripe Connect is ready, members can pay nominations and memberships with card. Pay at track is optional.",

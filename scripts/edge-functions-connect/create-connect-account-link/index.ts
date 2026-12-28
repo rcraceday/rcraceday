@@ -7,13 +7,16 @@ import {
   requireUser,
 } from "./lib/supabaseAdmin.ts";
 import {
+  clearClubConnectInDb,
   stripeCreateAccountLink,
   stripeCreateExpressAccount,
+  stripeLiveMode,
   stripePrefillConnectAccount,
   syncClubConnectStatus,
 } from "./lib/stripe.ts";
 import {
   assertHttpUrl,
+  assertHttpsUrlsForLiveStripe,
   clubAdminPaymentsUrl,
   clubBusinessUrlForStripe,
   resolveSiteOriginForConnect,
@@ -46,9 +49,11 @@ Deno.serve(async (req) => {
     if (clubError || !club) return json({ error: "Club not found." }, 404);
 
     const slug = clubSlug || club.slug || "";
+    const livemode = stripeLiveMode();
     const siteOrigin = resolveSiteOriginForConnect(
       Deno.env.get("SITE_URL"),
-      body?.siteOrigin
+      body?.siteOrigin,
+      { stripeLiveMode: livemode }
     );
     const paymentsPath = clubAdminPaymentsUrl(siteOrigin, slug);
     const displayName = String(club.short_name || club.name || "").trim();
@@ -59,7 +64,14 @@ Deno.serve(async (req) => {
       businessUrl: clubBusinessUrlForStripe(siteOrigin, slug, club.website),
     };
 
+    const replaceConnectAccount = body?.replaceConnectAccount === true;
+
     let accountId = String(club.stripe_connect_account_id || "").trim();
+    if (replaceConnectAccount && accountId) {
+      await clearClubConnectInDb(admin, clubId);
+      accountId = "";
+    }
+
     if (!accountId) {
       const account = await stripeCreateExpressAccount(prefill);
       accountId = account.id;
@@ -75,6 +87,7 @@ Deno.serve(async (req) => {
     const returnUrl = `${paymentsPath}?connect=return`;
     assertHttpUrl(refreshUrl, "Stripe refresh URL");
     assertHttpUrl(returnUrl, "Stripe return URL");
+    assertHttpsUrlsForLiveStripe([refreshUrl, returnUrl], livemode);
 
     const link = await stripeCreateAccountLink({
       accountId,

@@ -7,9 +7,10 @@ import {
   computeNominationAmounts,
   roundMoney,
 } from "./lib/fees.ts";
-import { createConnectCheckoutSession } from "./lib/stripe.ts";
+import { createConnectCheckoutSession, stripeLiveMode } from "./lib/stripe.ts";
 import {
   assertHttpUrl,
+  assertHttpsUrlsForLiveStripe,
   clubEventNominateUrl,
   resolveSiteOriginForConnect,
 } from "./lib/siteUrl.ts";
@@ -134,13 +135,16 @@ Deno.serve(async (req) => {
 
     const checkoutId = checkout.id as string;
     const slug = clubSlug || club.slug || "";
+    const livemode = stripeLiveMode();
     const siteOrigin = resolveSiteOriginForConnect(
       Deno.env.get("SITE_URL"),
-      body?.siteOrigin
+      body?.siteOrigin,
+      { stripeLiveMode: livemode }
     );
     const basePath = clubEventNominateUrl(siteOrigin, slug, eventId);
     const successUrl = `${basePath}?checkout=success&checkout_id=${checkoutId}`;
     const cancelUrl = `${basePath}?checkout=cancelled&checkout_id=${checkoutId}`;
+    assertHttpsUrlsForLiveStripe([successUrl, cancelUrl], livemode);
     assertHttpUrl(successUrl, "Stripe success URL");
     assertHttpUrl(cancelUrl, "Stripe cancel URL");
 

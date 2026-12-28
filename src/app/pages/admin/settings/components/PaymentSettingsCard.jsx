@@ -96,13 +96,14 @@ export default function PaymentSettingsCard({ club }) {
     setSaving(false);
   };
 
-  const handleConnectStripe = async () => {
+  const startStripeOnboarding = async ({ replaceConnectAccount = false } = {}) => {
     if (!club?.id) return;
     setConnectLoading(true);
     setError(null);
     const { data, error: linkError } = await createConnectAccountLink(supabase, {
       clubId: club.id,
       clubSlug: club.slug,
+      replaceConnectAccount,
     });
     setConnectLoading(false);
     if (linkError) {
@@ -124,6 +125,15 @@ export default function PaymentSettingsCard({ club }) {
     } catch {
       setError(t("admin.paymentSettings.connectFailed"));
     }
+  };
+
+  const handleConnectStripe = () => startStripeOnboarding();
+
+  const handleReplaceConnectStripe = async () => {
+    if (!club?.id) return;
+    const ok = window.confirm(t("admin.paymentSettings.connectReplaceConfirm"));
+    if (!ok) return;
+    await startStripeOnboarding({ replaceConnectAccount: true });
   };
 
   const clubForPayments =
@@ -174,6 +184,11 @@ export default function PaymentSettingsCard({ club }) {
           {!settingsReady && connectStatus?.accountId && (
             <CMSButton onClick={handleConnectStripe} disabled={connectLoading}>
               {t("admin.paymentSettings.connectContinue")}
+            </CMSButton>
+          )}
+          {connectStatus?.accountId && (
+            <CMSButton onClick={handleReplaceConnectStripe} disabled={connectLoading}>
+              {t("admin.paymentSettings.connectReplace")}
             </CMSButton>
           )}
         </div>

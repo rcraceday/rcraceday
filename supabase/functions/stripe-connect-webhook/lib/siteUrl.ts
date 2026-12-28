@@ -21,12 +21,19 @@ export function normalizeSiteOrigin(raw: string): string {
   }
 }
 
-/** Prefer localhost origin from the client; otherwise use SITE_URL (with https:// if missing). */
+/**
+ * Origin for Stripe return / refresh URLs.
+ * Test keys: allow localhost from the browser for local dev.
+ * Live keys: always SITE_URL (HTTPS) — Stripe rejects http:// in livemode.
+ */
 export function resolveSiteOriginForConnect(
   envSiteUrl: string | undefined,
-  clientOrigin: string | undefined
+  clientOrigin: string | undefined,
+  opts?: { stripeLiveMode?: boolean }
 ): string {
   const fromEnv = normalizeSiteOrigin(envSiteUrl || "https://rcraceday.com");
+  if (opts?.stripeLiveMode) return fromEnv;
+
   const client = String(clientOrigin || "").trim();
   if (!client) return fromEnv;
 
@@ -40,6 +47,18 @@ export function resolveSiteOriginForConnect(
     /* use env */
   }
   return fromEnv;
+}
+
+export function assertHttpsUrlsForLiveStripe(urls: string[], livemode: boolean) {
+  if (!livemode) return;
+  for (const raw of urls) {
+    const url = String(raw || "").trim();
+    if (!url.startsWith("https://")) {
+      throw new Error(
+        "Stripe live mode requires HTTPS return URLs. Use https://rcraceday.com in Admin (not localhost), and set Supabase SITE_URL to https://rcraceday.com."
+      );
+    }
+  }
 }
 
 /** Stripe onboarding requires a business URL — use club site or this club’s public RCRaceDay page. */

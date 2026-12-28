@@ -131,6 +131,45 @@ In Supabase **Authentication → URL configuration**:
   - Supabase secrets: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SITE_URL` (same as `VITE_SITE_URL`), optional `PLATFORM_FEE_NOMINATION_CENTS` (default `25`, per class nomination), `PLATFORM_FEE_MEMBERSHIP_CENTS` (default `25`).
   - Stripe Dashboard (platform): enable Connect Express; webhook → `/functions/v1/stripe-connect-webhook` for `checkout.session.completed` and `account.updated` on connected accounts.
   - Clubs onboard under **Admin → Settings → Payments** (Connect); members pay via hosted Checkout on the connected account (club pays Stripe fees; RCRaceDay application fee per driver / per membership checkout).
+
+#### Stripe live mode cutover
+
+The frontend has **no** Stripe publishable key — only Supabase Edge Functions call Stripe using secrets. Going live is configuration plus Connect re-onboarding.
+
+1. **Stripe Dashboard (live mode, not test)**  
+   - Finish platform activation and Connect (Express).  
+   - **Developers → API keys**: create or edit the **restricted** live key (`rk_live_…`) used as `STRIPE_SECRET_KEY` in Supabase. Use **Integrate / third-party** style keys with **no expiry**, not a short-lived AI-agent-only key. Webhooks use `STRIPE_WEBHOOK_SECRET`, not the API key.
+
+   **Required permissions** (Stripe shows two columns: **Permissions** = your platform account, **Connect permissions** = connected club accounts). See [API permissions reference](https://docs.stripe.com/keys/permissions-reference).
+
+   | Stripe row (search in key editor) | Permissions (platform) | Connect permissions |
+   |-----------------------------------|--------------------------|---------------------|
+   | **Accounts v2** → Merchant configuration | **Write** (`v2_account_merchant_write`) — creates/updates Express accounts via `/v2/core/accounts` | None |
+   | **Accounts v2** → Merchant configuration | **Read** (optional, status checks) | None |
+   | **Account Links** | **Write** (`account_link_write`) | None |
+   | **Accounts** (Connect / v1 account objects) | **Read** (`connected_account_read`) — `syncClubConnectStatus` | None |
+   | **Checkout Sessions** | None | **Write** + **Read** — hosted checkout on connected accounts |
+
+   After editing permissions on an existing `rk_live_…`, the secret string stays the same; only create a new key if you rotate the secret.  
+   - **Developers → Webhooks → Add endpoint** (live):  
+     `https://<project-ref>.supabase.co/functions/v1/stripe-connect-webhook`  
+     Enable **Listen to events on Connected accounts**.  
+     Subscribe at least: `checkout.session.completed`, `account.updated`.  
+     Copy the signing secret (`whsec_…`) for **this live endpoint** (not the test webhook secret).
+
+2. **Supabase (linked project)** — from the repo root:
+
+   ```bash
+   supabase secrets set SITE_URL=https://rcraceday.com
+   supabase secrets set STRIPE_SECRET_KEY=sk_live_xxxxxxxx
+   supabase secrets set STRIPE_WEBHOOK_SECRET=whsec_xxxxxxxx
+   ```
+
+   Redeploy Connect functions after changing secrets (`node scripts/sync-edge-functions-connect.mjs` then `supabase functions deploy …` as listed above).
+
+3. **Clubs** — test Connect accounts do not carry over. Either run `scripts/stripe-go-live-reset-club-connect.sql` once in the SQL editor, or each club admin uses **Create new Stripe connection** under **Admin → Settings → Payments** (after the updated `create-connect-account-link` is deployed). Clubs complete Stripe onboarding with **real** business and payout details.
+
+4. **Smoke test** — one club Connect “Ready”, enable **online card checkout**, then a small live nomination or membership payment; confirm webhook delivery in Stripe and paid status in the app.
 - `send-recovery-email` secrets:
   - **SMTP** (on Edge, ports **25 and 587 are blocked** — use **465** or your provider’s alternate port such as **2525** / **2587**): `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, optional `SMTP_PORT` (default `465`), `SMTP_SECURE`
   - **Resend (HTTPS)** fallback: `RESEND_API_KEY` (already used when `EMAIL_TRANSPORT=auto` and SMTP port is 587, or when SMTP send fails)
